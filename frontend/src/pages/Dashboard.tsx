@@ -33,6 +33,12 @@ function displayNaam(b: Booking): string {
   return b.naam_organisator || '—'
 }
 
+function formatFeestDatum(dateStr?: string | null): string {
+  if (!dateStr) return '—'
+  const formatted = format(parseISO(dateStr), 'EEEE dd/MM/yyyy', { locale: nl })
+  return formatted.charAt(0).toLocaleUpperCase('nl-BE') + formatted.slice(1)
+}
+
 function daysSinceDepositDocuments(dateStr?: string | null): number {
   if (!dateStr) return 0
   const start = new Date(dateStr)
@@ -1380,7 +1386,7 @@ export function Dashboard() {
                         </div>
                         <div className="flex items-center gap-1 mt-0.5 text-xs text-gray-500">
                           <Calendar size={11} />
-                          <span>{b.feest_datum ? format(parseISO(b.feest_datum), 'd MMM yyyy', { locale: nl }) : '—'}</span>
+                          <span>{formatFeestDatum(b.feest_datum)}</span>
                           {b.locatie_naam && <><span className="text-gray-300">·</span><span className="truncate text-gray-400">{b.locatie_naam}</span></>}
                         </div>
                         {b.created_at && (
@@ -1484,7 +1490,7 @@ export function Dashboard() {
                         </div>
                         <div className="flex items-center gap-1 mt-0.5 text-xs text-gray-500 flex-wrap">
                           <Calendar size={11} />
-                          <span>{b.feest_datum ? format(parseISO(b.feest_datum), 'd MMM yyyy', { locale: nl }) : '—'}</span>
+                          <span>{formatFeestDatum(b.feest_datum)}</span>
                           {b.feest_datum && (() => {
                             const days = daysUntilEvent(b.feest_datum)
                             if (days === null || days < 0) return null
@@ -1690,7 +1696,7 @@ export function Dashboard() {
                           </div>
                           <div className="flex items-center gap-1 mt-0.5 text-xs text-gray-400">
                             <Calendar size={11} />
-                            <span>{b.feest_datum ? format(parseISO(b.feest_datum), 'd MMM yyyy', { locale: nl }) : '—'}</span>
+                            <span>{formatFeestDatum(b.feest_datum)}</span>
                             {b.locatie_naam && <><span className="text-gray-200">·</span><span className="truncate">{b.locatie_naam}</span></>}
                           </div>
                           {b.afgewezen_reden && (
