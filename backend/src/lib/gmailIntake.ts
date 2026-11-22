@@ -82,7 +82,7 @@ function decodeHtmlEntities(value: string): string {
 
 export function htmlToPlainText(html: string): string {
   return decodeHtmlEntities(html
-    .replace(/<\s*(br|\/p|\/div|\/li|\/tr|\/h[1-6])\b[^>]*>/gi, '\n')
+    .replace(/<\s*(br|\/p|\/div|\/li|\/tr|\/h[1-6]|\/td|\/th)\b[^>]*>/gi, '\n')
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
     .replace(/<[^>]+>/g, ' '))
@@ -283,17 +283,36 @@ function parseLocation(message: string): { name: string; address: string; issues
 
 export function parseWebsiteRequest(body: string, receivedAt: string): ParsedWebsiteRequest {
   const normalized = body.replace(/\r\n?/g, '\n').trim()
-  const message = extractField(normalized, /Bericht/i, [])
-  const date = parseEventDate(message, receivedAt)
-  const location = parseLocation(message)
-  const type = parseEventType(message)
-  const name = extractField(normalized, /Naam/i, ['phone', 'Telefoon', 'E-mailadres', 'Emailadres', 'E-mail', 'Bericht'])
+  const labels = [
+    'Telefoonnummer', 'phone', 'Datum van het feest', 'Locatie van het feest',
+    'Soort feest', 'E-mailadres', 'Emailadres', 'E-mail', 'Bericht',
+  ]
+  const name = extractField(normalized, /Naam/i, labels)
   const email = extractField(normalized, /E-?mailadres|E-?mail/i, ['Bericht'])
-  const phone = extractField(normalized, /phone|Telefoon/i, ['E-mailadres', 'Emailadres', 'E-mail', 'Bericht'])
-  const issues = [...date.issues, ...location.issues]
-  if (!type.type) issues.push('Geen betrouwbaar feesttype gevonden.')
+  const phone = extractField(normalized, /Telefoonnummer|phone|Telefoon/i, [
+    'Datum van het feest', 'Locatie van het feest', 'Soort feest',
+    'E-mailadres', 'Emailadres', 'E-mail', 'Bericht',
+  ])
+  const dateField = extractField(normalized, /Datum van het feest/i, [
+    'Locatie van het feest', 'Soort feest', 'E-mailadres', 'Emailadres', 'E-mail', 'Bericht',
+  ])
+  const locationField = extractField(normalized, /Locatie van het feest/i, [
+    'Soort feest', 'E-mailadres', 'Emailadres', 'E-mail', 'Bericht',
+  ])
+  const typeField = extractField(normalized, /Soort feest/i, [
+    'E-mailadres', 'Emailadres', 'E-mail', 'Bericht',
+  ])
+  const message = extractField(normalized, /Bericht/i, [])
+
+  const date = dateField
+    ? parseEventDate(dateField, receivedAt)
+    : parseEventDate(message, receivedAt)
+  const type = typeField ? parseEventType(typeField) : parseEventType(message)
+  const issues = [...date.issues]
   if (!name) issues.push('Naam ontbreekt.')
   if (!email) issues.push('E-mailadres ontbreekt.')
+  if (!phone) issues.push('Telefoonnummer ontbreekt.')
+  if (!type.type) issues.push('Geen betrouwbaar feesttype gevonden.')
 
   return {
     name,
@@ -302,8 +321,8 @@ export function parseWebsiteRequest(body: string, receivedAt: string): ParsedWeb
     eventDate: date.value,
     eventType: type.type,
     generalSubtype: type.subtype,
-    locationName: location.name,
-    locationAddress: location.address,
+    locationName: '',
+    locationAddress: locationField,
     originalMessage: normalized,
     status: issues.length ? 'controle_vereist' : 'nieuw',
     issues,
