@@ -1,4 +1,4 @@
-import { gmailMessageText, isWebsiteContactMessage, parseWebsiteRequest } from '../src/lib/gmailIntake'
+import { gmailMessageText, htmlToPlainText, isWebsiteContactMessage, parseWebsiteRequest } from '../src/lib/gmailIntake'
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message)
@@ -64,6 +64,23 @@ const text = gmailMessageText(gmailMessage)
 assert(text.includes('HTML Test'), 'HTML/MIME werd niet naar tekst omgezet')
 assert(isWebsiteContactMessage(gmailMessage, text).accepted, 'Geldig doorgestuurd formulier werd geweigerd')
 assert(!isWebsiteContactMessage({ ...gmailMessage, payload: { ...gmailMessage.payload, headers: [{ name: 'From', value: 'bad@example.com' }, { name: 'Subject', value: 'Bericht via contactformulier website' }] } }, text).accepted, 'Verkeerde afzender werd geaccepteerd')
+
+const newForm = "Bericht via contactformulier website:\nNaam:\nLukas Debooserie\nTelefoonnummer:\n0468599259\nDatum van het feest:\n06/02/2027\nLocatie van het feest:\nDentergemstraat 55, 9800 wontergem deinze\nSoort feest:\nVerjaardagsfeest\nE-mailadres:\nlukas.debooserie2@gmail.com\nBericht:\nBeste\nIk zoek nog een DJ voor mijn sweet 18.\nIk zou graag uw prijs weten, het feestje gaat door van 20u-3u 's nacht.\nAlvast bedankt Lukas Debooserie"
+const parsedNewForm = parseWebsiteRequest(newForm, receivedAt)
+assert(parsedNewForm.name === 'Lukas Debooserie', 'Nieuwe formuliernaam bevat extra velden')
+assert(parsedNewForm.phone === '0468599259', 'Nieuw telefoonnummer werd niet gelezen')
+assert(parsedNewForm.email === 'lukas.debooserie2@gmail.com', 'Nieuw e-mailadres werd niet gelezen')
+assert(parsedNewForm.eventDate === '2027-02-06', 'Datum dd/mm/jjjj werd niet omgezet')
+assert(parsedNewForm.eventType === 'Algemeen', 'Verjaardagsfeest werd niet aan bestaand CRM-type gekoppeld')
+assert(parsedNewForm.generalSubtype === 'Verjaardagsfeest', 'Subtype verjaardagsfeest ontbreekt')
+assert(parsedNewForm.locationAddress === 'Dentergemstraat 55, 9800 wontergem deinze', 'Locatieadres werd niet gelezen')
+assert(parsedNewForm.status === 'nieuw', 'Volledige nieuwe aanvraag vereist onterecht controle')
+
+const htmlTable = "<table><tr><td><b>Naam:</b></td><td>Lukas Debooserie</td></tr><tr><td><b>Telefoonnummer:</b></td><td>0468599259</td></tr><tr><td><b>Datum van het feest:</b></td><td>06/02/2027</td></tr><tr><td><b>Locatie van het feest:</b></td><td>Dentergemstraat 55, 9800 wontergem deinze</td></tr><tr><td><b>Soort feest:</b></td><td>Verjaardagsfeest</td></tr><tr><td><b>E-mailadres:</b></td><td><a href=\"mailto:lukas.debooserie2@gmail.com\">lukas.debooserie2@gmail.com</a></td></tr><tr><td><b>Bericht:</b></td><td>Ik zoek nog een DJ voor mijn sweet 18.</td></tr></table>"
+const parsedHtmlTable = parseWebsiteRequest(htmlToPlainText(htmlTable), receivedAt)
+assert(parsedHtmlTable.name === 'Lukas Debooserie', 'HTML-tabelnaam werd niet correct gelezen')
+assert(parsedHtmlTable.eventDate === '2027-02-06', 'HTML-tabeldatum werd niet correct gelezen')
+assert(parsedHtmlTable.locationAddress === 'Dentergemstraat 55, 9800 wontergem deinze', 'HTML-tabeladres werd niet correct gelezen')
 
 console.log(JSON.stringify({
   conflict: { status: parsedConflict.status, issues: parsedConflict.issues, location: parsedConflict.locationName },
