@@ -308,6 +308,7 @@ export function parseWebsiteRequest(body: string, receivedAt: string): ParsedWeb
     ? parseEventDate(dateField, receivedAt)
     : parseEventDate(message, receivedAt)
   const type = typeField ? parseEventType(typeField) : parseEventType(message)
+  const legacyLocation = locationField ? { name: '', address: locationField, issues: [] as string[] } : parseLocation(message)
   const issues = [...date.issues]
   if (!name) issues.push('Naam ontbreekt.')
   if (!email) issues.push('E-mailadres ontbreekt.')
@@ -321,8 +322,8 @@ export function parseWebsiteRequest(body: string, receivedAt: string): ParsedWeb
     eventDate: date.value,
     eventType: type.type,
     generalSubtype: type.subtype,
-    locationName: '',
-    locationAddress: locationField,
+    locationName: legacyLocation.name,
+    locationAddress: locationField || legacyLocation.address,
     originalMessage: normalized,
     status: issues.length ? 'controle_vereist' : 'nieuw',
     issues,
