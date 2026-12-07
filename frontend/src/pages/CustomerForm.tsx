@@ -2218,6 +2218,7 @@ export function CustomerForm() {
   // Autosave state
   const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saved' | 'restored' | 'local'>('idle')
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const draftSavePromise = useRef<Promise<{ success: boolean; error?: string }> | null>(null)
 
   useEffect(() => {
     if (!ref) return
@@ -2300,7 +2301,10 @@ export function CustomerForm() {
       saveToStorage(ref, next)
       if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
       autoSaveTimer.current = setTimeout(async () => {
-        const result = await saveQuestionnaireDraft(ref, next as Partial<Booking>)
+        const pendingSave = saveQuestionnaireDraft(ref, next as Partial<Booking>)
+        draftSavePromise.current = pendingSave
+        const result = await pendingSave
+        if (draftSavePromise.current === pendingSave) draftSavePromise.current = null
         setAutoSaveStatus(result.success ? 'saved' : 'local')
         setTimeout(() => setAutoSaveStatus('idle'), result.success ? 2000 : 5000)
       }, 1000)
@@ -2315,6 +2319,8 @@ export function CustomerForm() {
   const handleSubmit = async () => {
     if (!ref) return
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
+    // Wacht een eventueel lopend draft-save af, zodat het niet ná de bevestiging opnieuw als concept wordt opgeslagen.
+    if (draftSavePromise.current) await draftSavePromise.current
     setSaving(true)
     try {
       const isUpdate = !!(booking?.status_vragenlijst)
