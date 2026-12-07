@@ -70,7 +70,7 @@ async function ensureQuestionnaireDraftsTable(env: Bindings) {
 
 // Cloudflare Cron bundelt wijzigingen na een korte rustperiode tot één melding.
 export async function processPendingQuestionnaireNotifications(env: Bindings) {
-  if (!env.DB) return
+  if (!env.DB || !env.SMTP_USER || !(env.BREVO_API_KEY || env.SMTP_PASS)) return
   await ensureQuestionnaireDraftsTable(env)
   const pending = await query<{ booking_id: number; naam_organisator: string; naam_partner1: string; feest_datum: string }>(env, `
     SELECT d.booking_id, b.naam_organisator, b.naam_partner1, b.feest_datum
@@ -1317,7 +1317,7 @@ bookingsRoutes.put('/:ref/questionnaire-draft', async (c) => {
     'id', 'slug', 'access_token', 'basisprijs', 'extra_prijzen', 'totaalprijs',
     'status_contract', 'status_voorschot', 'status_vragenlijst', 'is_aanvraag', 'is_afgewezen',
     'contract_pdf', 'billit_factuur_pdf', 'billit_factuur_naam', 'contract_info_unlocked',
-    'created_at', 'updated_at', 'vragenlijst_first_submitted_at', 'vragenlijst_updated_at',
+    'created_at', 'updated_at', 'vragenlijst_first_submitted_at', 'vragenlijst_updated_at', 'questionnaire_draft_updated_at', 'questionnaire_draft',
     '_is_update', '_feedback', '_gdpr', '_formula_upgrade_reason',
   ]) delete body[field]
 
@@ -1332,7 +1332,7 @@ bookingsRoutes.put('/:ref/questionnaire-draft', async (c) => {
   }
 
   await ensureQuestionnaireDraftsTable(c.env)
-  const isNumeric = /^\\d+$/.test(ref)
+  const isNumeric = /^\d+$/.test(ref)
   const where = isNumeric ? 'id = ?' : '(slug = ? OR access_token = ?)'
   const params = isNumeric ? [ref] : [ref, ref]
   const booking = await queryOne<{ id: number; status_vragenlijst: number }>(
@@ -1616,10 +1616,15 @@ bookingsRoutes.put('/:ref/questionnaire', async (c) => {
   }
 
   // Een definitieve indiening neemt de draft over in bookings en ruimt de tijdelijke opslag op.
+  let draftNotificationAlreadySent = false
   try {
     await ensureQuestionnaireDraftsTable(c.env)
     const submittedBooking = await queryOne<{ id: number }>(c.env, `SELECT id FROM bookings WHERE ${where}`, whereParams)
-    if (submittedBooking) await execute(c.env, 'DELETE FROM booking_questionnaire_drafts WHERE booking_id = ?', [submittedBooking.id])
+    if (submittedBooking) {
+      const draftState = await queryOne<{ notification_sent_at: string | null }>(c.env, 'SELECT notification_sent_at FROM booking_questionnaire_drafts WHERE booking_id = ?', [submittedBooking.id])
+      draftNotificationAlreadySent = !!draftState?.notification_sent_at
+      await execute(c.env, 'DELETE FROM booking_questionnaire_drafts WHERE booking_id = ?', [submittedBooking.id])
+    }
   } catch (error) {
     console.error('Vragenlijst draft opruimen mislukt:', error)
   }
@@ -1696,13 +1701,15 @@ bookingsRoutes.put('/:ref/questionnaire', async (c) => {
       `SELECT naam_organisator, naam_partner1, feest_datum FROM bookings WHERE ${where}`,
       whereParams
     )
-    await sendQuestionnaireNotificationForBooking(c.env, c.req.url, {
-      naam: String(row?.naam_organisator || row?.naam_partner1 || 'Klant'),
-      datum: String(row?.feest_datum || ''),
-      isUpdate,
-      formulaUpgrade: formulaUpgraded,
-      earlyReceptionAfterContract: earlyReceptionPriceChangeAfterContract,
-    })
+    if (!(isUpdate && draftNotificationAlreadySent)) {
+      await sendQuestionnaireNotificationForBooking(c.env, c.req.url, {
+        naam: String(row?.naam_organisator || row?.naam_partner1 || 'Klant'),
+        datum: String(row?.feest_datum || ''),
+        isUpdate,
+        formulaUpgrade: formulaUpgraded,
+        earlyReceptionAfterContract: earlyReceptionPriceChangeAfterContract,
+      })
+    }
   } catch (e) {
     console.error('Vragenlijst notificatie e-mail mislukt:', e)
   }
