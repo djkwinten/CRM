@@ -2281,12 +2281,14 @@ export function CustomerForm() {
       const localSavedAt = saved?._local_saved_at
       const localIsNewer = !!localSavedAt && (!serverDraftAt || Date.parse(localSavedAt) > Date.parse(serverDraftAt))
       const { _local_saved_at: _ignoredLocalTimestamp, ...savedForm } = saved || {}
+      // Zodra er een serverdraft bestaat, krijgen de antwoorden daarin voorrang op oudere Contract Info-waarden.
+      const baseForm = serverDraftAt ? { ...contractPatch, ...data } : { ...data, ...contractPatch }
       if (saved && Object.keys(savedForm).length > 5 && (!serverDraftAt || localIsNewer)) {
-        setForm({ ...data, ...contractPatch, ...savedForm })
+        setForm({ ...baseForm, ...savedForm })
         setAutoSaveStatus('restored')
         setTimeout(() => setAutoSaveStatus('idle'), 4000)
       } else {
-        setForm({ ...data, ...contractPatch })
+        setForm(baseForm)
         if (serverDraftAt) {
           setAutoSaveStatus('restored')
           setTimeout(() => setAutoSaveStatus('idle'), 4000)
