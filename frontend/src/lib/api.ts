@@ -21,11 +21,22 @@ export async function getBookings(): Promise<Booking[]> {
   }
 }
 
-export async function getBooking(id: string): Promise<Booking | null> {
+export async function getBooking(id: string, includeQuestionnaireDraft = false): Promise<Booking | null> {
   try {
     const res = await fetch(`${BASE}/${id}`)
     if (res.ok) {
-      const data = await res.json() as { booking: Booking }
+      const data = await res.json() as {
+        booking: Booking
+        questionnaire_draft?: Partial<Booking> | null
+        questionnaire_draft_updated_at?: string | null
+      }
+      if (includeQuestionnaireDraft && data.questionnaire_draft) {
+        return {
+          ...data.booking,
+          ...data.questionnaire_draft,
+          questionnaire_draft_updated_at: data.questionnaire_draft_updated_at || undefined,
+        }
+      }
       return data.booking
     }
   } catch {}
