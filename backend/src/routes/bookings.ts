@@ -1466,7 +1466,7 @@ bookingsRoutes.put('/:ref/questionnaire', async (c) => {
 
   // Haal huidige waarden op vóór de update zodat we een diff kunnen berekenen
   const diffFields = [
-    ...(questionnaireColumns.has('werk_partner1') ? ['werk_partner1','werk_partner2','hobbys_interesses','leeftijd_partner1','leeftijd_partner2','extra_koppel_info','anderstalige_gasten','anderstalige_talen'] : []),
+    ...['werk_partner1','werk_partner2','hobbys_interesses','leeftijd_partner1','leeftijd_partner2','extra_koppel_info','anderstalige_gasten','anderstalige_talen'].filter(field => questionnaireColumns.has(field)),
     'naam_organisator','naam_partner1','naam_partner2','email','telefoon','adres_organisator',
     'locatie_naam','locatie_adres','aantal_gasten','thema','publiek_leeftijd','parkeren_info',
     'backup_contact_naam','backup_contact_telefoon','verzoeknummers','vroeger_aanwezig_receptie',
