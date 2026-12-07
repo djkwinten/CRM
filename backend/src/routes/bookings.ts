@@ -1583,9 +1583,9 @@ bookingsRoutes.put('/:ref/questionnaire', async (c) => {
   const extraValues: unknown[] = []
   for (const field of extraQuestionnaireFields) {
     if (questionnaireColumns.has(field) && hasBodyField(field)) {
-      extraUpdates.push(`${field} = COALESCE(?, ${field})`)
+      extraUpdates.push(`${field} = ?`)
       const rawValue = body[field]
-      extraValues.push(field.startsWith('leeftijd_') && rawValue !== '' && rawValue != null ? Number(rawValue) : rawValue ?? null)
+      extraValues.push(field.startsWith('leeftijd_') ? (rawValue === '' || rawValue == null ? null : Number(rawValue)) : rawValue ?? null)
     }
   }
   if (extraUpdates.length > 0) {
