@@ -249,7 +249,7 @@ export function BookingDetail() {
   const load = useCallback(async () => {
     if (!id) return
     setLoading(true)
-    const data = await getBooking(id)
+    const data = await getBooking(id, true)
     setBooking(data)
     if (data) {
       // Auto-fill standaardprijzen voor geselecteerde extra's zonder prijs
