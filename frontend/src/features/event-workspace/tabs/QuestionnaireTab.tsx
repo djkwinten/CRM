@@ -118,7 +118,7 @@ export function QuestionnaireTab({ booking, onShowChanges }: { booking: Booking;
           <span className="text-sm font-semibold">{booking.status_vragenlijst ? 'Vragenlijst bevestigd' : booking.questionnaire_draft_updated_at ? 'Concept automatisch opgeslagen — nog niet bevestigd' : 'Vragenlijst nog niet bevestigd'}</span>
           <span className="ml-auto text-xs font-medium">{answeredCount} ingevulde velden</span>
         </div>
-        {(booking.questionnaire_draft_updated_at || booking.vragenlijst_updated_at) && <p className="text-xs text-gray-400">Laatst opgeslagen: {new Date(booking.questionnaire_draft_updated_at || booking.vragenlijst_updated_at || '').toLocaleString('nl-BE')}</p>}
+        {(booking.questionnaire_draft_updated_at || booking.vragenlijst_updated_at || booking.vragenlijst_first_submitted_at) && <p className="text-xs text-gray-400">Laatst opgeslagen: {new Date(booking.questionnaire_draft_updated_at || booking.vragenlijst_updated_at || booking.vragenlijst_first_submitted_at || '').toLocaleString('nl-BE')}</p>}
         <div className="flex flex-col sm:flex-row gap-2">
           <a href={path} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 bg-[#007AFF] hover:bg-[#0066CC] text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors">
             <ExternalLink size={15} /> Open klantpagina
