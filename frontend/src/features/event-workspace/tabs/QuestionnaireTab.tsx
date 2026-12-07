@@ -58,6 +58,8 @@ const GROUPS: AnswerGroup[] = [
   ]},
   { title: 'Bevestiging', fields: [
     { key: 'toestemming_foto', label: 'Toestemming foto/video' }, { key: 'opmerkingen', label: 'Opmerkingen' },
+    { key: 'zaal_fotos', label: 'Foto’s van de zaal' }, { key: 'uitnodiging_files', label: 'Uitnodiging / draaiboek' },
+    { key: 'handtekening_klant', label: 'Handtekening' },
   ]},
 ]
 
@@ -68,6 +70,8 @@ const BOOLEAN_FIELDS = new Set<keyof Booking>([
 ])
 
 function displayValue(key: keyof Booking, value: unknown): string {
+  if (key === 'zaal_fotos' || key === 'uitnodiging_files') return 'Bestand(en) toegevoegd'
+  if (key === 'handtekening_klant') return 'Handtekening ontvangen'
   if (BOOLEAN_FIELDS.has(key)) return value ? 'Ja' : 'Nee'
   if (key === 'toestemming_foto') {
     if (value === 1 || value === '1') return 'Ja'
@@ -113,7 +117,7 @@ export function QuestionnaireTab({ booking, onShowChanges }: { booking: Booking;
           <span className="text-sm font-semibold">{booking.status_vragenlijst ? 'Vragenlijst bevestigd' : 'Vragenlijst nog niet bevestigd'}</span>
           <span className="ml-auto text-xs font-medium">{answeredCount} ingevulde velden</span>
         </div>
-        {booking.vragenlijst_updated_at && <p className="text-xs text-gray-400">Laatst aangepast: {new Date(booking.vragenlijst_updated_at).toLocaleString('nl-BE')}</p>}
+        {(booking.questionnaire_draft_updated_at || booking.vragenlijst_updated_at) && <p className="text-xs text-gray-400">Laatst opgeslagen: {new Date(booking.questionnaire_draft_updated_at || booking.vragenlijst_updated_at || '').toLocaleString('nl-BE')}</p>}
         <div className="flex flex-col sm:flex-row gap-2">
           <a href={path} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 bg-[#007AFF] hover:bg-[#0066CC] text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors">
             <ExternalLink size={15} /> Open klantpagina
