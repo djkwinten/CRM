@@ -242,6 +242,34 @@ assert(missingResponse.status === 404, 'Een onbekende boeking werd ten onrechte 
 const missingResult = await missingResponse.json() as { success?: boolean }
 assert(missingResult.success === false, 'Een onbekende boeking gaf vals succes')
 
+const draftSaveResponse = await app.fetch(new Request('https://crm.test/api/bookings/synthetic-unconfirmed-upgrade-token/questionnaire-draft', {
+  method: 'PUT',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ werk_partner1: 'concept beroep', leeftijd_partner1: 32, status_vragenlijst: 1 }),
+}), env)
+assert(draftSaveResponse.ok, 'Tussentijds opslaan van een concept mislukte')
+const draftSaveResult = await draftSaveResponse.json() as { success?: boolean; confirmed?: boolean }
+assert(draftSaveResult.success === true && draftSaveResult.confirmed === false, 'Concept werd niet als onbevestigde draft opgeslagen')
+const unconfirmedDraftBooking = sqlite.prepare('SELECT status_vragenlijst, werk_partner1 FROM bookings WHERE id = 2').get() as Record<string, unknown>
+assert(Number(unconfirmedDraftBooking.status_vragenlijst) === 0, 'Autosave bevestigde de vragenlijst zonder de bevestigingsknop')
+assert(unconfirmedDraftBooking.werk_partner1 == null, 'Autosave schreef een concept rechtstreeks naar de definitieve boekingsvelden')
+const unconfirmedDraft = sqlite.prepare('SELECT payload, notification_pending_at FROM booking_questionnaire_drafts WHERE booking_id = 2').get() as Record<string, unknown>
+assert(JSON.parse(String(unconfirmedDraft.payload)).werk_partner1 === 'concept beroep', 'Het concept werd niet in de aparte draft-opslag bewaard')
+assert(unconfirmedDraft.notification_pending_at == null, 'Een onbevestigde draft zette een e-mailmelding klaar')
+
+const confirmedDraftResponse = await app.fetch(new Request('https://crm.test/api/bookings/synthetic-questionnaire-token/questionnaire-draft', {
+  method: 'PUT',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ werk_partner1: 'aangepast beroep' }),
+}), env)
+assert(confirmedDraftResponse.ok, 'Autosave van een reeds bevestigde vragenlijst mislukte')
+const confirmedDraft = sqlite.prepare('SELECT notification_pending_at FROM booking_questionnaire_drafts WHERE booking_id = 1').get() as Record<string, unknown>
+assert(Boolean(confirmedDraft.notification_pending_at), 'Een wijziging aan een bevestigde vragenlijst zette geen gebundelde melding klaar')
+const draftReadResponse = await app.fetch(new Request('https://crm.test/api/bookings/synthetic-questionnaire-token'), env)
+const draftRead = await draftReadResponse.json() as { booking: Record<string, unknown>; questionnaire_draft: Record<string, unknown>; questionnaire_draft_updated_at?: string }
+assert(draftRead.questionnaire_draft?.werk_partner1 === 'aangepast beroep', 'De server gaf de draft niet terug aan de CRM-weergave')
+assert(Boolean(draftRead.questionnaire_draft_updated_at), 'De draft kreeg geen laatste-opslag-tijdstip')
+
 console.log(JSON.stringify({
   success: true,
   persistedFields: Object.keys(submitted).length,
