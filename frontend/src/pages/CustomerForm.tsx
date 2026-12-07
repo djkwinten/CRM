@@ -243,10 +243,10 @@ function StepTrouwKoppel({ form, setForm }: { form: FormState; setForm: (u: Part
             <Input value={form.werk_partner2 || ''} onChange={v => setForm({ werk_partner2: v })} placeholder="Bijv. IT, zorg, bouw, marketing..." />
           </FormField>
           <FormField label="Leeftijd partner 1">
-            <Input type="number" value={form.leeftijd_partner1?.toString() || ''} onChange={v => setForm({ leeftijd_partner1: v === '' ? undefined : Number(v) })} placeholder="Bijv. 29" />
+            <Input type="number" value={form.leeftijd_partner1?.toString() || ''} onChange={v => setForm({ leeftijd_partner1: v === '' ? ('' as unknown as number) : Number(v) })} placeholder="Bijv. 29" />
           </FormField>
           <FormField label="Leeftijd partner 2">
-            <Input type="number" value={form.leeftijd_partner2?.toString() || ''} onChange={v => setForm({ leeftijd_partner2: v === '' ? undefined : Number(v) })} placeholder="Bijv. 31" />
+            <Input type="number" value={form.leeftijd_partner2?.toString() || ''} onChange={v => setForm({ leeftijd_partner2: v === '' ? ('' as unknown as number) : Number(v) })} placeholder="Bijv. 31" />
           </FormField>
         </div>
         <FormField label="Hobby’s / interesses">
@@ -2319,9 +2319,9 @@ export function CustomerForm() {
   const handleSubmit = async () => {
     if (!ref) return
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
+    setSaving(true)
     // Wacht een eventueel lopend draft-save af, zodat het niet ná de bevestiging opnieuw als concept wordt opgeslagen.
     if (draftSavePromise.current) await draftSavePromise.current
-    setSaving(true)
     try {
       const isUpdate = !!(booking?.status_vragenlijst)
       const payload = { ...form } as Record<string, unknown>
