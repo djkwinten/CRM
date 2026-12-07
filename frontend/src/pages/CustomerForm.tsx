@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Wifi, CheckCircle2, ChevronRight, ChevronLeft, Heart, Download, FileText,
 } from 'lucide-react'
-import { getBooking, submitQuestionnaire, getBookingPDF, getContractInfo, getVenue, suggestVenues } from '../lib/api'
+import { getBooking, submitQuestionnaire, saveQuestionnaireDraft, getBookingPDF, getContractInfo, getVenue, suggestVenues } from '../lib/api'
 import { getContractGateState } from '../lib/contractGate'
 import { Booking } from '../types/booking'
 import { format, parseISO } from 'date-fns'
@@ -2216,7 +2216,7 @@ export function CustomerForm() {
   const [feedbackHerkomstDetail, setFeedbackHerkomstDetail] = useState('')
   const [feedbackSaving, setFeedbackSaving] = useState(false)
   // Autosave state
-  const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saved' | 'restored'>('idle')
+  const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saved' | 'restored' | 'local'>('idle')
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -2267,15 +2267,20 @@ export function CustomerForm() {
         }
       }
 
-      // Try to restore from LocalStorage first
+      // Een serverdraft is leidend: die is beschikbaar op elk toestel.
+      // LocalStorage blijft enkel de noodkopie voor een tijdelijke verbindingsstoring.
       const saved = loadFromStorage(ref)
-      if (saved && Object.keys(saved).length > 5) {
-        // Merge: use saved data on top of DB + contract info data
+      const hasServerDraft = !!(data as Booking & { questionnaire_draft_updated_at?: string }).questionnaire_draft_updated_at
+      if (saved && Object.keys(saved).length > 5 && !hasServerDraft) {
         setForm({ ...data, ...contractPatch, ...saved })
         setAutoSaveStatus('restored')
         setTimeout(() => setAutoSaveStatus('idle'), 4000)
       } else {
         setForm({ ...data, ...contractPatch })
+        if (hasServerDraft) {
+          setAutoSaveStatus('restored')
+          setTimeout(() => setAutoSaveStatus('idle'), 4000)
+        }
       }
       setLoading(false)
     }).catch(() => {
@@ -2291,19 +2296,25 @@ export function CustomerForm() {
   const updateForm = useCallback((update: Partial<FormState>) => {
     setForm(prev => {
       const next = { ...prev, ...update }
-      // Debounced autosave to LocalStorage (1s after last change)
+      // Bewaar onmiddellijk lokaal als noodkopie en synchroniseer daarna met de server.
+      saveToStorage(ref, next)
       if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
-      autoSaveTimer.current = setTimeout(() => {
-        saveToStorage(ref, next)
-        setAutoSaveStatus('saved')
-        setTimeout(() => setAutoSaveStatus('idle'), 2000)
+      autoSaveTimer.current = setTimeout(async () => {
+        const result = await saveQuestionnaireDraft(ref, next as Partial<Booking>)
+        setAutoSaveStatus(result.success ? 'saved' : 'local')
+        setTimeout(() => setAutoSaveStatus('idle'), result.success ? 2000 : 5000)
       }, 1000)
       return next
     })
   }, [ref])
 
+  useEffect(() => () => {
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
+  }, [])
+
   const handleSubmit = async () => {
     if (!ref) return
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
     setSaving(true)
     try {
       const isUpdate = !!(booking?.status_vragenlijst)
@@ -2522,6 +2533,11 @@ export function CustomerForm() {
               {autoSaveStatus === 'restored' && (
                 <div className="flex items-center gap-1.5 bg-white/20 text-white text-xs px-2.5 py-1 rounded-full">
                   <CheckCircle2 size={11} /> Gegevens hersteld
+                </div>
+              )}
+              {autoSaveStatus === 'local' && (
+                <div className="flex items-center gap-1.5 bg-white/20 text-white text-xs px-2.5 py-1 rounded-full">
+                  <CheckCircle2 size={11} /> Lokaal bewaard — geen serververbinding
                 </div>
               )}
             </div>
