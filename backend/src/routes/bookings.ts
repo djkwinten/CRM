@@ -72,8 +72,8 @@ async function ensureQuestionnaireDraftsTable(env: Bindings) {
 export async function processPendingQuestionnaireNotifications(env: Bindings) {
   if (!env.DB || !env.SMTP_USER || !(env.BREVO_API_KEY || env.SMTP_PASS)) return
   await ensureQuestionnaireDraftsTable(env)
-  const pending = await query<{ booking_id: number; naam_organisator: string; naam_partner1: string; feest_datum: string }>(env, `
-    SELECT d.booking_id, b.naam_organisator, b.naam_partner1, b.feest_datum
+  const pending = await query<{ booking_id: number; naam_organisator: string; naam_partner1: string; feest_datum: string; notification_pending_at: string }>(env, `
+    SELECT d.booking_id, d.notification_pending_at, b.naam_organisator, b.naam_partner1, b.feest_datum
     FROM booking_questionnaire_drafts d
     INNER JOIN bookings b ON b.id = d.booking_id
     WHERE d.notification_pending_at IS NOT NULL
@@ -94,8 +94,8 @@ export async function processPendingQuestionnaireNotifications(env: Bindings) {
       await execute(env, `
         UPDATE booking_questionnaire_drafts
         SET notification_pending_at = NULL, notification_sent_at = datetime('now')
-        WHERE booking_id = ? AND notification_pending_at IS NOT NULL
-      `, [row.booking_id])
+        WHERE booking_id = ? AND notification_pending_at = ?
+      `, [row.booking_id, row.notification_pending_at])
     } catch (error) {
       console.error('Vragenlijst wijzigingsmelding mislukt:', row.booking_id, error)
     }
