@@ -63,7 +63,7 @@ async function ensureQuestionnaireDraftsTable(env: Bindings) {
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       notification_pending_at TEXT,
       notification_sent_at TEXT,
-      FOREIGN KEY (booking_id) REFERENCES bookings(id)
+      FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE
     )
   `)
 }
