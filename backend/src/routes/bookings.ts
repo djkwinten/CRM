@@ -1463,6 +1463,7 @@ bookingsRoutes.put('/:ref/questionnaire', async (c) => {
 
   // Haal huidige waarden op vóór de update zodat we een diff kunnen berekenen
   const diffFields = [
+    ...(questionnaireColumns.has('werk_partner1') ? ['werk_partner1','werk_partner2','hobbys_interesses','leeftijd_partner1','leeftijd_partner2','extra_koppel_info','anderstalige_gasten','anderstalige_talen'] : []),
     'naam_organisator','naam_partner1','naam_partner2','email','telefoon','adres_organisator',
     'locatie_naam','locatie_adres','aantal_gasten','thema','publiek_leeftijd','parkeren_info',
     'backup_contact_naam','backup_contact_telefoon','verzoeknummers','vroeger_aanwezig_receptie',
@@ -1664,6 +1665,11 @@ bookingsRoutes.put('/:ref/questionnaire', async (c) => {
       retro_booth: boolField(body.retro_booth), draadloze_speaker: boolField(body.draadloze_speaker), karaoke: boolField(body.karaoke),
       toestemming_foto: body.toestemming_foto != null ? Number(body.toestemming_foto) : null,
       opmerkingen: body.opmerkingen ?? null,
+      werk_partner1: body.werk_partner1 ?? null, werk_partner2: body.werk_partner2 ?? null,
+      hobbys_interesses: body.hobbys_interesses ?? null,
+      leeftijd_partner1: body.leeftijd_partner1 ?? null, leeftijd_partner2: body.leeftijd_partner2 ?? null,
+      extra_koppel_info: body.extra_koppel_info ?? null,
+      anderstalige_gasten: body.anderstalige_gasten ?? null, anderstalige_talen: body.anderstalige_talen ?? null,
     }
 
     const diff: Record<string, { oud: unknown; nieuw: unknown }> = {}
