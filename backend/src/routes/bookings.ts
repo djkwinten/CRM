@@ -55,6 +55,53 @@ type Bindings = {
 
 export const bookingsRoutes = new Hono<{ Bindings: Bindings }>()
 
+async function ensureQuestionnaireDraftsTable(env: Bindings) {
+  await execute(env, `
+    CREATE TABLE IF NOT EXISTS booking_questionnaire_drafts (
+      booking_id INTEGER PRIMARY KEY,
+      payload TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      notification_pending_at TEXT,
+      notification_sent_at TEXT,
+      FOREIGN KEY (booking_id) REFERENCES bookings(id)
+    )
+  `)
+}
+
+// Cloudflare Cron bundelt wijzigingen na een korte rustperiode tot één melding.
+export async function processPendingQuestionnaireNotifications(env: Bindings) {
+  if (!env.DB) return
+  await ensureQuestionnaireDraftsTable(env)
+  const pending = await query<{ booking_id: number; naam_organisator: string; naam_partner1: string; feest_datum: string }>(env, `
+    SELECT d.booking_id, b.naam_organisator, b.naam_partner1, b.feest_datum
+    FROM booking_questionnaire_drafts d
+    INNER JOIN bookings b ON b.id = d.booking_id
+    WHERE d.notification_pending_at IS NOT NULL
+      AND d.notification_pending_at <= datetime('now', '-2 minutes')
+      AND b.status_vragenlijst = 1
+    ORDER BY d.notification_pending_at ASC
+    LIMIT 25
+  `)
+  for (const row of pending) {
+    try {
+      await sendQuestionnaireNotificationForBooking(env, 'https://crm.dentandtkwinten.workers.dev/', {
+        naam: String(row.naam_organisator || row.naam_partner1 || 'Klant'),
+        datum: String(row.feest_datum || ''),
+        isUpdate: true,
+        formulaUpgrade: false,
+        earlyReceptionAfterContract: false,
+      })
+      await execute(env, `
+        UPDATE booking_questionnaire_drafts
+        SET notification_pending_at = NULL, notification_sent_at = datetime('now')
+        WHERE booking_id = ? AND notification_pending_at IS NOT NULL
+      `, [row.booking_id])
+    } catch (error) {
+      console.error('Vragenlijst wijzigingsmelding mislukt:', row.booking_id, error)
+    }
+  }
+}
+
 async function sendQuestionnaireNotificationForBooking(env: Bindings, requestUrl: string, opts: {
   naam: string
   datum: string
@@ -982,7 +1029,12 @@ bookingsRoutes.get('/:ref', async (c) => {
   if (!c.env.DB && c.env.STORAGE) {
     const booking = await findCloudBooking(c.env, ref)
     if (!booking) return c.json({ error: 'Booking not found' }, 404)
-    return c.json({ booking, storage: 'r2' })
+    let merged = { ...booking }
+    if (typeof booking.questionnaire_draft === 'string') {
+      try { merged = { ...merged, ...(JSON.parse(booking.questionnaire_draft) as Record<string, unknown>) } } catch {}
+    }
+    if (booking.questionnaire_draft_updated_at) merged.questionnaire_draft_updated_at = booking.questionnaire_draft_updated_at
+    return c.json({ booking: merged, storage: 'r2' })
   }
   try {
     const { fields, existing } = await bookingDetailSelectFields(c.env)
@@ -1012,6 +1064,24 @@ bookingsRoutes.get('/:ref', async (c) => {
       const row = await queryOne<Record<string, unknown>>(c.env, `SELECT ${chunk.join(', ')} FROM bookings WHERE ${where}`, params)
       if (!row) return c.json({ error: 'Not found' }, 404)
       booking = { ...(booking || {}), ...row }
+    }
+    await ensureQuestionnaireDraftsTable(c.env)
+    const bookingId = Number(booking?.id)
+    if (bookingId) {
+      const draft = await queryOne<{ payload: string; updated_at: string }>(
+        c.env,
+        'SELECT payload, updated_at FROM booking_questionnaire_drafts WHERE booking_id = ?',
+        [bookingId]
+      )
+      if (draft?.payload) {
+        try {
+          booking = {
+            ...(booking || {}),
+            ...(JSON.parse(draft.payload) as Record<string, unknown>),
+            questionnaire_draft_updated_at: draft.updated_at,
+          }
+        } catch { /* beschadigde draft mag de bestaande boeking niet blokkeren */ }
+      }
     }
     return c.json({ booking })
   } catch (e: any) {
@@ -1236,6 +1306,52 @@ bookingsRoutes.patch('/:id/intake-status', async (c) => {
   return c.json({ success: true })
 })
 
+// Public: save questionnaire progress without confirming it or sending an e-mail.
+bookingsRoutes.put('/:ref/questionnaire-draft', async (c) => {
+  const ref = c.req.param('ref')
+  let body: Record<string, unknown>
+  try { body = await c.req.json() as Record<string, unknown> }
+  catch { return c.json({ success: false, error: 'Ongeldige invoer.' }, 400) }
+
+  for (const field of [
+    'id', 'slug', 'access_token', 'basisprijs', 'extra_prijzen', 'totaalprijs',
+    'status_contract', 'status_voorschot', 'status_vragenlijst', 'is_aanvraag', 'is_afgewezen',
+    'contract_pdf', 'billit_factuur_pdf', 'billit_factuur_naam', 'contract_info_unlocked',
+    'created_at', 'updated_at', 'vragenlijst_first_submitted_at', 'vragenlijst_updated_at',
+    '_is_update', '_feedback', '_gdpr', '_formula_upgrade_reason',
+  ]) delete body[field]
+
+  if (!c.env.DB && c.env.STORAGE) {
+    const existing = await findCloudBooking(c.env, ref)
+    if (!existing) return c.json({ success: false, error: 'Boeking niet gevonden.' }, 404)
+    const updated = await patchCloudBooking(c.env, ref, {
+      questionnaire_draft: JSON.stringify(body),
+      questionnaire_draft_updated_at: new Date().toISOString(),
+    })
+    return c.json({ success: !!updated, storage: 'r2' })
+  }
+
+  await ensureQuestionnaireDraftsTable(c.env)
+  const isNumeric = /^\\d+$/.test(ref)
+  const where = isNumeric ? 'id = ?' : '(slug = ? OR access_token = ?)'
+  const params = isNumeric ? [ref] : [ref, ref]
+  const booking = await queryOne<{ id: number; status_vragenlijst: number }>(
+    c.env, `SELECT id, status_vragenlijst FROM bookings WHERE ${where}`, params
+  )
+  if (!booking) return c.json({ success: false, error: 'Boeking niet gevonden.' }, 404)
+  const confirmed = enabledFlag(booking.status_vragenlijst)
+  await execute(c.env, `
+    INSERT INTO booking_questionnaire_drafts (booking_id, payload, updated_at, notification_pending_at, notification_sent_at)
+    VALUES (?, ?, datetime('now'), CASE WHEN ? = 1 THEN datetime('now') ELSE NULL END, NULL)
+    ON CONFLICT(booking_id) DO UPDATE SET
+      payload = excluded.payload,
+      updated_at = datetime('now'),
+      notification_pending_at = CASE WHEN ? = 1 THEN datetime('now') ELSE NULL END,
+      notification_sent_at = NULL
+  `, [booking.id, JSON.stringify(body), confirmed ? 1 : 0, confirmed ? 1 : 0])
+  return c.json({ success: true, confirmed, updated_at: new Date().toISOString() })
+})
+
 // Public: Submit customer questionnaire (accepts numeric id, slug, or access_token)
 bookingsRoutes.put('/:ref/questionnaire', async (c) => {
   const ref = c.req.param('ref')
@@ -1294,6 +1410,8 @@ bookingsRoutes.put('/:ref/questionnaire', async (c) => {
       vragenlijst_updated_at: new Date().toISOString(),
     }
     if (existing && !existing.vragenlijst_first_submitted_at) patch.vragenlijst_first_submitted_at = new Date().toISOString()
+    patch.questionnaire_draft = null
+    patch.questionnaire_draft_updated_at = null
     const updated = await patchCloudBooking(c.env, ref, patch)
     if (!updated) return c.json({ success: false, error: 'Boeking niet gevonden' }, 404)
     try {
@@ -1494,6 +1612,15 @@ bookingsRoutes.put('/:ref/questionnaire', async (c) => {
   } catch (e: unknown) {
     console.error('Questionnaire UPDATE error:', e)
     return c.json({ success: false, error: String(e) }, 500)
+  }
+
+  // Een definitieve indiening neemt de draft over in bookings en ruimt de tijdelijke opslag op.
+  try {
+    await ensureQuestionnaireDraftsTable(c.env)
+    const submittedBooking = await queryOne<{ id: number }>(c.env, `SELECT id FROM bookings WHERE ${where}`, whereParams)
+    if (submittedBooking) await execute(c.env, 'DELETE FROM booking_questionnaire_drafts WHERE booking_id = ?', [submittedBooking.id])
+  } catch (error) {
+    console.error('Vragenlijst draft opruimen mislukt:', error)
   }
 
   // Bereken en sla diff op (alleen bij updates)
