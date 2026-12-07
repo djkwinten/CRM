@@ -2222,7 +2222,7 @@ export function CustomerForm() {
 
   useEffect(() => {
     if (!ref) return
-    getBooking(ref).then(async data => {
+    getBooking(ref, true).then(async data => {
       if (!data) { setNotFound(true); setLoading(false); return }
       setBooking(data)
       setContractBlocked(false)
