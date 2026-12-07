@@ -58,6 +58,7 @@ const GROUPS: AnswerGroup[] = [
   ]},
   { title: 'Bevestiging', fields: [
     { key: 'toestemming_foto', label: 'Toestemming foto/video' }, { key: 'opmerkingen', label: 'Opmerkingen' },
+    { key: 'feedback_vragenlijst', label: 'Feedback over de vragenlijst' }, { key: 'feedback_herkomst', label: 'Hoe klant bij DJ Kwinten terechtkwam' },
     { key: 'zaal_fotos', label: 'Foto’s van de zaal' }, { key: 'uitnodiging_files', label: 'Uitnodiging / draaiboek' },
     { key: 'handtekening_klant', label: 'Handtekening' },
   ]},
