@@ -112,9 +112,9 @@ export function QuestionnaireTab({ booking, onShowChanges }: { booking: Booking;
           <h2 className="font-bold text-gray-900">Volledige vragenlijst</h2>
           <p className="text-xs text-gray-400 mt-0.5">Alle antwoorden die bij de boeking zijn opgeslagen, ook de gegevens die niet op de DJ Sheet verschijnen.</p>
         </div>
-        <div className={`flex items-center gap-2 p-3 rounded-xl border ${booking.status_vragenlijst ? 'bg-green-50 border-green-200 text-green-700' : 'bg-gray-50 border-gray-200 text-gray-500'}`}>
-          {booking.status_vragenlijst ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
-          <span className="text-sm font-semibold">{booking.status_vragenlijst ? 'Vragenlijst bevestigd' : 'Vragenlijst nog niet bevestigd'}</span>
+        <div className={`flex items-center gap-2 p-3 rounded-xl border ${booking.status_vragenlijst ? 'bg-green-50 border-green-200 text-green-700' : booking.questionnaire_draft_updated_at ? 'bg-blue-50 border-blue-200 text-blue-700' : 'bg-gray-50 border-gray-200 text-gray-500'}`}>
+          {booking.status_vragenlijst || booking.questionnaire_draft_updated_at ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
+          <span className="text-sm font-semibold">{booking.status_vragenlijst ? 'Vragenlijst bevestigd' : booking.questionnaire_draft_updated_at ? 'Concept automatisch opgeslagen — nog niet bevestigd' : 'Vragenlijst nog niet bevestigd'}</span>
           <span className="ml-auto text-xs font-medium">{answeredCount} ingevulde velden</span>
         </div>
         {(booking.questionnaire_draft_updated_at || booking.vragenlijst_updated_at) && <p className="text-xs text-gray-400">Laatst opgeslagen: {new Date(booking.questionnaire_draft_updated_at || booking.vragenlijst_updated_at || '').toLocaleString('nl-BE')}</p>}
