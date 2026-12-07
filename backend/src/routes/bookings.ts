@@ -1029,12 +1029,16 @@ bookingsRoutes.get('/:ref', async (c) => {
   if (!c.env.DB && c.env.STORAGE) {
     const booking = await findCloudBooking(c.env, ref)
     if (!booking) return c.json({ error: 'Booking not found' }, 404)
-    let merged = { ...booking }
+    let questionnaireDraft: Record<string, unknown> | null = null
     if (typeof booking.questionnaire_draft === 'string') {
-      try { merged = { ...merged, ...(JSON.parse(booking.questionnaire_draft) as Record<string, unknown>) } } catch {}
+      try { questionnaireDraft = JSON.parse(booking.questionnaire_draft) as Record<string, unknown> } catch {}
     }
-    if (booking.questionnaire_draft_updated_at) merged.questionnaire_draft_updated_at = booking.questionnaire_draft_updated_at
-    return c.json({ booking: merged, storage: 'r2' })
+    return c.json({
+      booking,
+      questionnaire_draft: questionnaireDraft,
+      questionnaire_draft_updated_at: booking.questionnaire_draft_updated_at || null,
+      storage: 'r2',
+    })
   }
   try {
     const { fields, existing } = await bookingDetailSelectFields(c.env)
@@ -1067,6 +1071,8 @@ bookingsRoutes.get('/:ref', async (c) => {
     }
     await ensureQuestionnaireDraftsTable(c.env)
     const bookingId = Number(booking?.id)
+    let questionnaireDraft: Record<string, unknown> | null = null
+    let questionnaireDraftUpdatedAt: string | null = null
     if (bookingId) {
       const draft = await queryOne<{ payload: string; updated_at: string }>(
         c.env,
@@ -1074,16 +1080,13 @@ bookingsRoutes.get('/:ref', async (c) => {
         [bookingId]
       )
       if (draft?.payload) {
-        try {
-          booking = {
-            ...(booking || {}),
-            ...(JSON.parse(draft.payload) as Record<string, unknown>),
-            questionnaire_draft_updated_at: draft.updated_at,
-          }
-        } catch { /* beschadigde draft mag de bestaande boeking niet blokkeren */ }
+        try { questionnaireDraft = JSON.parse(draft.payload) as Record<string, unknown> } catch {
+          console.error('Vragenlijst draft kon niet worden gelezen voor boeking', bookingId)
+        }
+        questionnaireDraftUpdatedAt = draft.updated_at
       }
     }
-    return c.json({ booking })
+    return c.json({ booking, questionnaire_draft: questionnaireDraft, questionnaire_draft_updated_at: questionnaireDraftUpdatedAt })
   } catch (e: any) {
     return c.json({ error: e?.message || 'Database query failed' }, 500)
   }
