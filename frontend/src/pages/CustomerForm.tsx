@@ -1980,15 +1980,21 @@ const STEPS_ALGEMEEN = ['Contact', 'Zaal', 'Voorzieningen', 'Planning', 'Muziek'
 
 function lsKey(ref: string) { return `dj-form-${ref}` }
 
-function loadFromStorage(ref: string): Partial<FormState> | null {
+function loadFromStorage(ref: string): (Partial<FormState> & { _local_saved_at?: string }) | null {
   try {
     const raw = localStorage.getItem(lsKey(ref))
-    return raw ? JSON.parse(raw) : null
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Record<string, unknown>
+    // Ondersteun ook de oudere lokale opslag zonder tijdstempel.
+    if (parsed.data && typeof parsed.data === 'object') {
+      return { ...(parsed.data as Partial<FormState>), _local_saved_at: String(parsed.savedAt || '') }
+    }
+    return parsed as Partial<FormState> & { _local_saved_at?: string }
   } catch { return null }
 }
 
 function saveToStorage(ref: string, data: Partial<FormState>) {
-  try { localStorage.setItem(lsKey(ref), JSON.stringify(data)) } catch {}
+  try { localStorage.setItem(lsKey(ref), JSON.stringify({ data, savedAt: new Date().toISOString() })) } catch {}
 }
 
 function clearStorage(ref: string) {
@@ -2271,14 +2277,17 @@ export function CustomerForm() {
       // Een serverdraft is leidend: die is beschikbaar op elk toestel.
       // LocalStorage blijft enkel de noodkopie voor een tijdelijke verbindingsstoring.
       const saved = loadFromStorage(ref)
-      const hasServerDraft = !!(data as Booking & { questionnaire_draft_updated_at?: string }).questionnaire_draft_updated_at
-      if (saved && Object.keys(saved).length > 5 && !hasServerDraft) {
-        setForm({ ...data, ...contractPatch, ...saved })
+      const serverDraftAt = (data as Booking & { questionnaire_draft_updated_at?: string }).questionnaire_draft_updated_at
+      const localSavedAt = saved?._local_saved_at
+      const localIsNewer = !!localSavedAt && (!serverDraftAt || Date.parse(localSavedAt) > Date.parse(serverDraftAt))
+      const { _local_saved_at: _ignoredLocalTimestamp, ...savedForm } = saved || {}
+      if (saved && Object.keys(savedForm).length > 5 && (!serverDraftAt || localIsNewer)) {
+        setForm({ ...data, ...contractPatch, ...savedForm })
         setAutoSaveStatus('restored')
         setTimeout(() => setAutoSaveStatus('idle'), 4000)
       } else {
         setForm({ ...data, ...contractPatch })
-        if (hasServerDraft) {
+        if (serverDraftAt) {
           setAutoSaveStatus('restored')
           setTimeout(() => setAutoSaveStatus('idle'), 4000)
         }
