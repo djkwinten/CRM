@@ -113,6 +113,7 @@ export interface Booking {
   created_at?: string
   updated_at?: string
   vragenlijst_updated_at?: string
+  questionnaire_draft_updated_at?: string
   vragenlijst_first_submitted_at?: string
   aanvraag_reminder_sent_at?: string
   review_sent_at?: string
