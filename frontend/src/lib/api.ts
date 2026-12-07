@@ -99,6 +99,7 @@ export async function submitQuestionnaire(id: string, payload: Partial<Booking>)
     vroeger_aanwezig_receptie_na_contract: _earlyReceptionAfterContract,
     created_at: _createdAt,
     updated_at: _updatedAt,
+    questionnaire_draft_updated_at: _draftUpdatedAt,
     ...safePayload
   } = payload
   try {
