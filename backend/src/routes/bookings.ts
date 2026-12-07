@@ -1380,7 +1380,7 @@ bookingsRoutes.put('/:ref/questionnaire', async (c) => {
     'id', 'slug', 'access_token', 'basisprijs', 'extra_prijzen', 'totaalprijs',
     'status_contract', 'status_voorschot', 'is_aanvraag', 'is_afgewezen',
     'contract_pdf', 'billit_factuur_pdf', 'billit_factuur_naam',
-    'contract_info_unlocked', 'created_at', 'updated_at',
+    'contract_info_unlocked', 'created_at', 'updated_at', 'questionnaire_draft_updated_at', 'questionnaire_draft',
   ]) {
     delete body[protectedField]
   }
