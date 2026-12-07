@@ -331,7 +331,7 @@ export function BookingDetail() {
     if (code !== '7777') { if (code !== null) alert('Ongeldige code.'); return }
     const res = await updateContractInfo(booking.id, { contract_info_unlocked: 1 })
     if (res?.error) { alert('Openzetten mislukt: ' + res.error); return }
-    const fresh = await getBooking(String(booking.id))
+    const fresh = await getBooking(String(booking.id), true)
     setBooking(fresh ? { ...fresh, contract_info_unlocked: 1 } : { ...booking, contract_info_unlocked: 1 })
     alert('Contract Info staat opnieuw open. Je kan de gegevens nu opnieuw wijzigen via het tabblad Contract Info of via de klantpagina.')
   }
@@ -340,7 +340,7 @@ export function BookingDetail() {
     if (!booking) return
     const res = await updateContractInfo(booking.id, { contract_info_unlocked: 0 })
     if (res?.error) { alert('Sluiten mislukt: ' + res.error); return }
-    const fresh = await getBooking(String(booking.id))
+    const fresh = await getBooking(String(booking.id), true)
     setBooking(fresh ? { ...fresh, contract_info_unlocked: 0 } : { ...booking, contract_info_unlocked: 0 })
   }
 
