@@ -17,6 +17,7 @@ const expectedTables = [
   'bookings',
   'venues',
   'booking_contract_info',
+  'booking_questionnaire_drafts',
   'booking_contract_unlocks',
   'booking_files',
   'wedding_meetings',

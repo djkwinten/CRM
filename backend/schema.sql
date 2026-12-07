@@ -147,6 +147,15 @@ CREATE TABLE IF NOT EXISTS bookings (
   updated_at TEXT DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS booking_questionnaire_drafts (
+  booking_id INTEGER PRIMARY KEY,
+  payload TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  notification_pending_at TEXT,
+  notification_sent_at TEXT,
+  FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE
+);
+
 -- Deze tabellen vormen samen met bookings de volledige persistente D1-opslag.
 -- CREATE IF NOT EXISTS maakt toepassing op een bestaande productie-database
 -- additief; bestaande records worden niet verwijderd of overschreven.

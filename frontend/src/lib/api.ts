@@ -21,11 +21,22 @@ export async function getBookings(): Promise<Booking[]> {
   }
 }
 
-export async function getBooking(id: string): Promise<Booking | null> {
+export async function getBooking(id: string, includeQuestionnaireDraft = false): Promise<Booking | null> {
   try {
     const res = await fetch(`${BASE}/${id}`)
     if (res.ok) {
-      const data = await res.json() as { booking: Booking }
+      const data = await res.json() as {
+        booking: Booking
+        questionnaire_draft?: Partial<Booking> | null
+        questionnaire_draft_updated_at?: string | null
+      }
+      if (includeQuestionnaireDraft && data.questionnaire_draft) {
+        return {
+          ...data.booking,
+          ...data.questionnaire_draft,
+          questionnaire_draft_updated_at: data.questionnaire_draft_updated_at || undefined,
+        }
+      }
       return data.booking
     }
   } catch {}
@@ -63,6 +74,23 @@ export async function updateStatus(id: number, status: Partial<Pick<Booking, 'st
   }
 }
 
+export async function saveQuestionnaireDraft(id: string, payload: Partial<Booking>): Promise<{ success: boolean; error?: string }> {
+  try {
+    const res = await fetch(`${BASE}/${id}/questionnaire-draft`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const data = await res.json().catch(() => ({})) as { success?: boolean; error?: string }
+    if (!res.ok || data.success !== true) {
+      return { success: false, error: data.error || 'Tussentijds opslaan is niet gelukt.' }
+    }
+    return { success: true }
+  } catch {
+    return { success: false, error: 'Geen verbinding met de server.' }
+  }
+}
+
 export async function submitQuestionnaire(id: string, payload: Partial<Booking>): Promise<{ success: boolean; error?: string }> {
   const {
     id: _bookingId,
@@ -82,6 +110,7 @@ export async function submitQuestionnaire(id: string, payload: Partial<Booking>)
     vroeger_aanwezig_receptie_na_contract: _earlyReceptionAfterContract,
     created_at: _createdAt,
     updated_at: _updatedAt,
+    questionnaire_draft_updated_at: _draftUpdatedAt,
     ...safePayload
   } = payload
   try {

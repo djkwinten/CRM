@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Wifi, CheckCircle2, ChevronRight, ChevronLeft, Heart, Download, FileText,
 } from 'lucide-react'
-import { getBooking, submitQuestionnaire, getBookingPDF, getContractInfo, getVenue, suggestVenues } from '../lib/api'
+import { getBooking, submitQuestionnaire, saveQuestionnaireDraft, getBookingPDF, getContractInfo, getVenue, suggestVenues } from '../lib/api'
 import { getContractGateState } from '../lib/contractGate'
 import { Booking } from '../types/booking'
 import { format, parseISO } from 'date-fns'
@@ -243,10 +243,10 @@ function StepTrouwKoppel({ form, setForm }: { form: FormState; setForm: (u: Part
             <Input value={form.werk_partner2 || ''} onChange={v => setForm({ werk_partner2: v })} placeholder="Bijv. IT, zorg, bouw, marketing..." />
           </FormField>
           <FormField label="Leeftijd partner 1">
-            <Input type="number" value={form.leeftijd_partner1?.toString() || ''} onChange={v => setForm({ leeftijd_partner1: v === '' ? undefined : Number(v) })} placeholder="Bijv. 29" />
+            <Input type="number" value={form.leeftijd_partner1?.toString() || ''} onChange={v => setForm({ leeftijd_partner1: v === '' ? ('' as unknown as number) : Number(v) })} placeholder="Bijv. 29" />
           </FormField>
           <FormField label="Leeftijd partner 2">
-            <Input type="number" value={form.leeftijd_partner2?.toString() || ''} onChange={v => setForm({ leeftijd_partner2: v === '' ? undefined : Number(v) })} placeholder="Bijv. 31" />
+            <Input type="number" value={form.leeftijd_partner2?.toString() || ''} onChange={v => setForm({ leeftijd_partner2: v === '' ? ('' as unknown as number) : Number(v) })} placeholder="Bijv. 31" />
           </FormField>
         </div>
         <FormField label="Hobby’s / interesses">
@@ -1980,15 +1980,21 @@ const STEPS_ALGEMEEN = ['Contact', 'Zaal', 'Voorzieningen', 'Planning', 'Muziek'
 
 function lsKey(ref: string) { return `dj-form-${ref}` }
 
-function loadFromStorage(ref: string): Partial<FormState> | null {
+function loadFromStorage(ref: string): (Partial<FormState> & { _local_saved_at?: string }) | null {
   try {
     const raw = localStorage.getItem(lsKey(ref))
-    return raw ? JSON.parse(raw) : null
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Record<string, unknown>
+    // Ondersteun ook de oudere lokale opslag zonder tijdstempel.
+    if (parsed.data && typeof parsed.data === 'object') {
+      return { ...(parsed.data as Partial<FormState>), _local_saved_at: String(parsed.savedAt || '') }
+    }
+    return parsed as Partial<FormState> & { _local_saved_at?: string }
   } catch { return null }
 }
 
 function saveToStorage(ref: string, data: Partial<FormState>) {
-  try { localStorage.setItem(lsKey(ref), JSON.stringify(data)) } catch {}
+  try { localStorage.setItem(lsKey(ref), JSON.stringify({ data, savedAt: new Date().toISOString() })) } catch {}
 }
 
 function clearStorage(ref: string) {
@@ -2216,12 +2222,13 @@ export function CustomerForm() {
   const [feedbackHerkomstDetail, setFeedbackHerkomstDetail] = useState('')
   const [feedbackSaving, setFeedbackSaving] = useState(false)
   // Autosave state
-  const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saved' | 'restored'>('idle')
+  const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saved' | 'restored' | 'local'>('idle')
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const draftSavePromise = useRef<Promise<{ success: boolean; error?: string }> | null>(null)
 
   useEffect(() => {
     if (!ref) return
-    getBooking(ref).then(async data => {
+    getBooking(ref, true).then(async data => {
       if (!data) { setNotFound(true); setLoading(false); return }
       setBooking(data)
       setContractBlocked(false)
@@ -2267,15 +2274,25 @@ export function CustomerForm() {
         }
       }
 
-      // Try to restore from LocalStorage first
+      // Een serverdraft is leidend: die is beschikbaar op elk toestel.
+      // LocalStorage blijft enkel de noodkopie voor een tijdelijke verbindingsstoring.
       const saved = loadFromStorage(ref)
-      if (saved && Object.keys(saved).length > 5) {
-        // Merge: use saved data on top of DB + contract info data
-        setForm({ ...data, ...contractPatch, ...saved })
+      const serverDraftAt = (data as Booking & { questionnaire_draft_updated_at?: string }).questionnaire_draft_updated_at
+      const localSavedAt = saved?._local_saved_at
+      const localIsNewer = !!localSavedAt && (!serverDraftAt || Date.parse(localSavedAt) > Date.parse(serverDraftAt))
+      const { _local_saved_at: _ignoredLocalTimestamp, ...savedForm } = saved || {}
+      // Zodra er een serverdraft bestaat, krijgen de antwoorden daarin voorrang op oudere Contract Info-waarden.
+      const baseForm = serverDraftAt ? { ...contractPatch, ...data } : { ...data, ...contractPatch }
+      if (saved && Object.keys(savedForm).length > 5 && (!serverDraftAt || localIsNewer)) {
+        setForm({ ...baseForm, ...savedForm })
         setAutoSaveStatus('restored')
         setTimeout(() => setAutoSaveStatus('idle'), 4000)
       } else {
-        setForm({ ...data, ...contractPatch })
+        setForm(baseForm)
+        if (serverDraftAt) {
+          setAutoSaveStatus('restored')
+          setTimeout(() => setAutoSaveStatus('idle'), 4000)
+        }
       }
       setLoading(false)
     }).catch(() => {
@@ -2291,20 +2308,31 @@ export function CustomerForm() {
   const updateForm = useCallback((update: Partial<FormState>) => {
     setForm(prev => {
       const next = { ...prev, ...update }
-      // Debounced autosave to LocalStorage (1s after last change)
+      // Bewaar onmiddellijk lokaal als noodkopie en synchroniseer daarna met de server.
+      saveToStorage(ref, next)
       if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
-      autoSaveTimer.current = setTimeout(() => {
-        saveToStorage(ref, next)
-        setAutoSaveStatus('saved')
-        setTimeout(() => setAutoSaveStatus('idle'), 2000)
+      autoSaveTimer.current = setTimeout(async () => {
+        const pendingSave = saveQuestionnaireDraft(ref, next as Partial<Booking>)
+        draftSavePromise.current = pendingSave
+        const result = await pendingSave
+        if (draftSavePromise.current === pendingSave) draftSavePromise.current = null
+        setAutoSaveStatus(result.success ? 'saved' : 'local')
+        setTimeout(() => setAutoSaveStatus('idle'), result.success ? 2000 : 5000)
       }, 1000)
       return next
     })
   }, [ref])
 
+  useEffect(() => () => {
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
+  }, [])
+
   const handleSubmit = async () => {
     if (!ref) return
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
     setSaving(true)
+    // Wacht een eventueel lopend draft-save af, zodat het niet ná de bevestiging opnieuw als concept wordt opgeslagen.
+    if (draftSavePromise.current) await draftSavePromise.current
     try {
       const isUpdate = !!(booking?.status_vragenlijst)
       const payload = { ...form } as Record<string, unknown>
@@ -2522,6 +2550,11 @@ export function CustomerForm() {
               {autoSaveStatus === 'restored' && (
                 <div className="flex items-center gap-1.5 bg-white/20 text-white text-xs px-2.5 py-1 rounded-full">
                   <CheckCircle2 size={11} /> Gegevens hersteld
+                </div>
+              )}
+              {autoSaveStatus === 'local' && (
+                <div className="flex items-center gap-1.5 bg-white/20 text-white text-xs px-2.5 py-1 rounded-full">
+                  <CheckCircle2 size={11} /> Lokaal bewaard — geen serververbinding
                 </div>
               )}
             </div>

@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { logger } from 'hono/logger'
-import { bookingsRoutes } from './routes/bookings'
+import { bookingsRoutes, processPendingQuestionnaireNotifications } from './routes/bookings'
 import { remindersRoutes } from './routes/reminders'
 import { uploadsRoutes } from './routes/uploads'
 import { calendarRoutes } from './routes/calendar'
@@ -67,12 +67,17 @@ export default {
   fetch: app.fetch,
   scheduled(event: ScheduledEvent, env: Bindings, ctx: ExecutionContext) {
     if (event.cron === '*/5 * * * *') {
-      // Alleen-lezen Gmail-import. Zonder OAuth-secrets gebeurt bewust niets.
-      ctx.waitUntil(runGmailImport(env).then(result => {
-        console.log('Gmail-import afgerond', result)
-      }).catch(error => {
-        console.error('Gmail-import mislukt', error instanceof Error ? error.message : String(error))
-      }))
+      // Gmail-import en gebundelde melding voor wijzigingen aan bevestigde vragenlijsten.
+      ctx.waitUntil(Promise.all([
+        runGmailImport(env).then(result => {
+          console.log('Gmail-import afgerond', result)
+        }).catch(error => {
+          console.error('Gmail-import mislukt', error instanceof Error ? error.message : String(error))
+        }),
+        processPendingQuestionnaireNotifications(env).catch(error => {
+          console.error('Vragenlijstmeldingen verwerken mislukt', error instanceof Error ? error.message : String(error))
+        }),
+      ]))
       return
     }
 

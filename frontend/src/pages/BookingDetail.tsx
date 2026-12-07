@@ -90,7 +90,9 @@ const FIELD_LABELS: Record<string, string> = {
   naam_organisator: 'Naam organisator', naam_partner1: 'Partner 1', naam_partner2: 'Partner 2',
   email: 'E-mail', telefoon: 'Telefoon', adres_organisator: 'Adres',
   locatie_naam: 'Locatienaam', locatie_adres: 'Locatieadres', aantal_gasten: 'Aantal gasten',
-  thema: 'Thema', publiek_leeftijd: 'Publiek leeftijd', parkeren_info: 'Parkeren',
+  thema: 'Thema', publiek_leeftijd: 'Publiek leeftijd', werk_partner1: 'Werk partner 1', werk_partner2: 'Werk partner 2',
+  leeftijd_partner1: 'Leeftijd partner 1', leeftijd_partner2: 'Leeftijd partner 2', hobbys_interesses: 'Hobby’s / interesses',
+  extra_koppel_info: 'Extra info over het koppel', anderstalige_gasten: 'Anderstalige gasten', anderstalige_talen: 'Talen', parkeren_info: 'Parkeren',
   backup_contact_naam: 'Backup contact naam', backup_contact_telefoon: 'Backup contact tel.',
   verzoeknummers: 'Verzoeknummers',
   uur_ceremonie: 'Uur ceremonie', uur_receptie: 'Uur receptie', uur_receptie_einde: 'Receptie einde',
@@ -247,7 +249,7 @@ export function BookingDetail() {
   const load = useCallback(async () => {
     if (!id) return
     setLoading(true)
-    const data = await getBooking(id)
+    const data = await getBooking(id, true)
     setBooking(data)
     if (data) {
       // Auto-fill standaardprijzen voor geselecteerde extra's zonder prijs
@@ -329,7 +331,7 @@ export function BookingDetail() {
     if (code !== '7777') { if (code !== null) alert('Ongeldige code.'); return }
     const res = await updateContractInfo(booking.id, { contract_info_unlocked: 1 })
     if (res?.error) { alert('Openzetten mislukt: ' + res.error); return }
-    const fresh = await getBooking(String(booking.id))
+    const fresh = await getBooking(String(booking.id), true)
     setBooking(fresh ? { ...fresh, contract_info_unlocked: 1 } : { ...booking, contract_info_unlocked: 1 })
     alert('Contract Info staat opnieuw open. Je kan de gegevens nu opnieuw wijzigen via het tabblad Contract Info of via de klantpagina.')
   }
@@ -338,7 +340,7 @@ export function BookingDetail() {
     if (!booking) return
     const res = await updateContractInfo(booking.id, { contract_info_unlocked: 0 })
     if (res?.error) { alert('Sluiten mislukt: ' + res.error); return }
-    const fresh = await getBooking(String(booking.id))
+    const fresh = await getBooking(String(booking.id), true)
     setBooking(fresh ? { ...fresh, contract_info_unlocked: 0 } : { ...booking, contract_info_unlocked: 0 })
   }
 

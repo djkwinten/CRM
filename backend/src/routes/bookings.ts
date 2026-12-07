@@ -55,6 +55,53 @@ type Bindings = {
 
 export const bookingsRoutes = new Hono<{ Bindings: Bindings }>()
 
+async function ensureQuestionnaireDraftsTable(env: Bindings) {
+  await execute(env, `
+    CREATE TABLE IF NOT EXISTS booking_questionnaire_drafts (
+      booking_id INTEGER PRIMARY KEY,
+      payload TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      notification_pending_at TEXT,
+      notification_sent_at TEXT,
+      FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE
+    )
+  `)
+}
+
+// Cloudflare Cron bundelt wijzigingen na een korte rustperiode tot één melding.
+export async function processPendingQuestionnaireNotifications(env: Bindings) {
+  if (!env.DB || !env.SMTP_USER || !(env.BREVO_API_KEY || env.SMTP_PASS)) return
+  await ensureQuestionnaireDraftsTable(env)
+  const pending = await query<{ booking_id: number; naam_organisator: string; naam_partner1: string; feest_datum: string; notification_pending_at: string }>(env, `
+    SELECT d.booking_id, d.notification_pending_at, b.naam_organisator, b.naam_partner1, b.feest_datum
+    FROM booking_questionnaire_drafts d
+    INNER JOIN bookings b ON b.id = d.booking_id
+    WHERE d.notification_pending_at IS NOT NULL
+      AND d.notification_pending_at <= datetime('now', '-2 minutes')
+      AND b.status_vragenlijst = 1
+    ORDER BY d.notification_pending_at ASC
+    LIMIT 25
+  `)
+  for (const row of pending) {
+    try {
+      await sendQuestionnaireNotificationForBooking(env, 'https://crm.dentandtkwinten.workers.dev/', {
+        naam: String(row.naam_organisator || row.naam_partner1 || 'Klant'),
+        datum: String(row.feest_datum || ''),
+        isUpdate: true,
+        formulaUpgrade: false,
+        earlyReceptionAfterContract: false,
+      })
+      await execute(env, `
+        UPDATE booking_questionnaire_drafts
+        SET notification_pending_at = NULL, notification_sent_at = datetime('now')
+        WHERE booking_id = ? AND notification_pending_at = ?
+      `, [row.booking_id, row.notification_pending_at])
+    } catch (error) {
+      console.error('Vragenlijst wijzigingsmelding mislukt:', row.booking_id, error)
+    }
+  }
+}
+
 async function sendQuestionnaireNotificationForBooking(env: Bindings, requestUrl: string, opts: {
   naam: string
   datum: string
@@ -982,7 +1029,16 @@ bookingsRoutes.get('/:ref', async (c) => {
   if (!c.env.DB && c.env.STORAGE) {
     const booking = await findCloudBooking(c.env, ref)
     if (!booking) return c.json({ error: 'Booking not found' }, 404)
-    return c.json({ booking, storage: 'r2' })
+    let questionnaireDraft: Record<string, unknown> | null = null
+    if (typeof booking.questionnaire_draft === 'string') {
+      try { questionnaireDraft = JSON.parse(booking.questionnaire_draft) as Record<string, unknown> } catch {}
+    }
+    return c.json({
+      booking,
+      questionnaire_draft: questionnaireDraft,
+      questionnaire_draft_updated_at: booking.questionnaire_draft_updated_at || null,
+      storage: 'r2',
+    })
   }
   try {
     const { fields, existing } = await bookingDetailSelectFields(c.env)
@@ -1013,7 +1069,24 @@ bookingsRoutes.get('/:ref', async (c) => {
       if (!row) return c.json({ error: 'Not found' }, 404)
       booking = { ...(booking || {}), ...row }
     }
-    return c.json({ booking })
+    await ensureQuestionnaireDraftsTable(c.env)
+    const bookingId = Number(booking?.id)
+    let questionnaireDraft: Record<string, unknown> | null = null
+    let questionnaireDraftUpdatedAt: string | null = null
+    if (bookingId) {
+      const draft = await queryOne<{ payload: string; updated_at: string }>(
+        c.env,
+        'SELECT payload, updated_at FROM booking_questionnaire_drafts WHERE booking_id = ?',
+        [bookingId]
+      )
+      if (draft?.payload) {
+        try { questionnaireDraft = JSON.parse(draft.payload) as Record<string, unknown> } catch {
+          console.error('Vragenlijst draft kon niet worden gelezen voor boeking', bookingId)
+        }
+        questionnaireDraftUpdatedAt = draft.updated_at
+      }
+    }
+    return c.json({ booking, questionnaire_draft: questionnaireDraft, questionnaire_draft_updated_at: questionnaireDraftUpdatedAt })
   } catch (e: any) {
     return c.json({ error: e?.message || 'Database query failed' }, 500)
   }
@@ -1236,6 +1309,52 @@ bookingsRoutes.patch('/:id/intake-status', async (c) => {
   return c.json({ success: true })
 })
 
+// Public: save questionnaire progress without confirming it or sending an e-mail.
+bookingsRoutes.put('/:ref/questionnaire-draft', async (c) => {
+  const ref = c.req.param('ref')
+  let body: Record<string, unknown>
+  try { body = await c.req.json() as Record<string, unknown> }
+  catch { return c.json({ success: false, error: 'Ongeldige invoer.' }, 400) }
+
+  for (const field of [
+    'id', 'slug', 'access_token', 'basisprijs', 'extra_prijzen', 'totaalprijs',
+    'status_contract', 'status_voorschot', 'status_vragenlijst', 'is_aanvraag', 'is_afgewezen',
+    'contract_pdf', 'billit_factuur_pdf', 'billit_factuur_naam', 'contract_info_unlocked',
+    'created_at', 'updated_at', 'vragenlijst_first_submitted_at', 'vragenlijst_updated_at', 'questionnaire_draft_updated_at', 'questionnaire_draft',
+    '_is_update', '_feedback', '_gdpr', '_formula_upgrade_reason',
+  ]) delete body[field]
+
+  if (!c.env.DB && c.env.STORAGE) {
+    const existing = await findCloudBooking(c.env, ref)
+    if (!existing) return c.json({ success: false, error: 'Boeking niet gevonden.' }, 404)
+    const updated = await patchCloudBooking(c.env, ref, {
+      questionnaire_draft: JSON.stringify(body),
+      questionnaire_draft_updated_at: new Date().toISOString(),
+    })
+    return c.json({ success: !!updated, storage: 'r2' })
+  }
+
+  await ensureQuestionnaireDraftsTable(c.env)
+  const isNumeric = /^\d+$/.test(ref)
+  const where = isNumeric ? 'id = ?' : '(slug = ? OR access_token = ?)'
+  const params = isNumeric ? [ref] : [ref, ref]
+  const booking = await queryOne<{ id: number; status_vragenlijst: number }>(
+    c.env, `SELECT id, status_vragenlijst FROM bookings WHERE ${where}`, params
+  )
+  if (!booking) return c.json({ success: false, error: 'Boeking niet gevonden.' }, 404)
+  const confirmed = enabledFlag(booking.status_vragenlijst)
+  await execute(c.env, `
+    INSERT INTO booking_questionnaire_drafts (booking_id, payload, updated_at, notification_pending_at, notification_sent_at)
+    VALUES (?, ?, datetime('now'), CASE WHEN ? = 1 THEN datetime('now') ELSE NULL END, NULL)
+    ON CONFLICT(booking_id) DO UPDATE SET
+      payload = excluded.payload,
+      updated_at = datetime('now'),
+      notification_pending_at = CASE WHEN ? = 1 THEN datetime('now') ELSE NULL END,
+      notification_sent_at = NULL
+  `, [booking.id, JSON.stringify(body), confirmed ? 1 : 0, confirmed ? 1 : 0])
+  return c.json({ success: true, confirmed, updated_at: new Date().toISOString() })
+})
+
 // Public: Submit customer questionnaire (accepts numeric id, slug, or access_token)
 bookingsRoutes.put('/:ref/questionnaire', async (c) => {
   const ref = c.req.param('ref')
@@ -1264,7 +1383,7 @@ bookingsRoutes.put('/:ref/questionnaire', async (c) => {
     'id', 'slug', 'access_token', 'basisprijs', 'extra_prijzen', 'totaalprijs',
     'status_contract', 'status_voorschot', 'is_aanvraag', 'is_afgewezen',
     'contract_pdf', 'billit_factuur_pdf', 'billit_factuur_naam',
-    'contract_info_unlocked', 'created_at', 'updated_at',
+    'contract_info_unlocked', 'created_at', 'updated_at', 'questionnaire_draft_updated_at', 'questionnaire_draft',
   ]) {
     delete body[protectedField]
   }
@@ -1294,6 +1413,8 @@ bookingsRoutes.put('/:ref/questionnaire', async (c) => {
       vragenlijst_updated_at: new Date().toISOString(),
     }
     if (existing && !existing.vragenlijst_first_submitted_at) patch.vragenlijst_first_submitted_at = new Date().toISOString()
+    patch.questionnaire_draft = null
+    patch.questionnaire_draft_updated_at = null
     const updated = await patchCloudBooking(c.env, ref, patch)
     if (!updated) return c.json({ success: false, error: 'Boeking niet gevonden' }, 404)
     try {
@@ -1345,6 +1466,7 @@ bookingsRoutes.put('/:ref/questionnaire', async (c) => {
 
   // Haal huidige waarden op vóór de update zodat we een diff kunnen berekenen
   const diffFields = [
+    ...['werk_partner1','werk_partner2','hobbys_interesses','leeftijd_partner1','leeftijd_partner2','extra_koppel_info','anderstalige_gasten','anderstalige_talen'].filter(field => questionnaireColumns.has(field)),
     'naam_organisator','naam_partner1','naam_partner2','email','telefoon','adres_organisator',
     'locatie_naam','locatie_adres','aantal_gasten','thema','publiek_leeftijd','parkeren_info',
     'backup_contact_naam','backup_contact_telefoon','verzoeknummers','vroeger_aanwezig_receptie',
@@ -1461,9 +1583,9 @@ bookingsRoutes.put('/:ref/questionnaire', async (c) => {
   const extraValues: unknown[] = []
   for (const field of extraQuestionnaireFields) {
     if (questionnaireColumns.has(field) && hasBodyField(field)) {
-      extraUpdates.push(`${field} = COALESCE(?, ${field})`)
+      extraUpdates.push(`${field} = ?`)
       const rawValue = body[field]
-      extraValues.push(field.startsWith('leeftijd_') && rawValue !== '' && rawValue != null ? Number(rawValue) : rawValue ?? null)
+      extraValues.push(field.startsWith('leeftijd_') ? (rawValue === '' || rawValue == null ? null : Number(rawValue)) : rawValue ?? null)
     }
   }
   if (extraUpdates.length > 0) {
@@ -1494,6 +1616,20 @@ bookingsRoutes.put('/:ref/questionnaire', async (c) => {
   } catch (e: unknown) {
     console.error('Questionnaire UPDATE error:', e)
     return c.json({ success: false, error: String(e) }, 500)
+  }
+
+  // Een definitieve indiening neemt de draft over in bookings en ruimt de tijdelijke opslag op.
+  let draftNotificationAlreadySent = false
+  try {
+    await ensureQuestionnaireDraftsTable(c.env)
+    const submittedBooking = await queryOne<{ id: number }>(c.env, `SELECT id FROM bookings WHERE ${where}`, whereParams)
+    if (submittedBooking) {
+      const draftState = await queryOne<{ notification_sent_at: string | null }>(c.env, 'SELECT notification_sent_at FROM booking_questionnaire_drafts WHERE booking_id = ?', [submittedBooking.id])
+      draftNotificationAlreadySent = !!draftState?.notification_sent_at
+      await execute(c.env, 'DELETE FROM booking_questionnaire_drafts WHERE booking_id = ?', [submittedBooking.id])
+    }
+  } catch (error) {
+    console.error('Vragenlijst draft opruimen mislukt:', error)
   }
 
   // Bereken en sla diff op (alleen bij updates)
@@ -1537,6 +1673,11 @@ bookingsRoutes.put('/:ref/questionnaire', async (c) => {
       retro_booth: boolField(body.retro_booth), draadloze_speaker: boolField(body.draadloze_speaker), karaoke: boolField(body.karaoke),
       toestemming_foto: body.toestemming_foto != null ? Number(body.toestemming_foto) : null,
       opmerkingen: body.opmerkingen ?? null,
+      werk_partner1: body.werk_partner1 ?? null, werk_partner2: body.werk_partner2 ?? null,
+      hobbys_interesses: body.hobbys_interesses ?? null,
+      leeftijd_partner1: body.leeftijd_partner1 ?? null, leeftijd_partner2: body.leeftijd_partner2 ?? null,
+      extra_koppel_info: body.extra_koppel_info ?? null,
+      anderstalige_gasten: body.anderstalige_gasten ?? null, anderstalige_talen: body.anderstalige_talen ?? null,
     }
 
     const diff: Record<string, { oud: unknown; nieuw: unknown }> = {}
@@ -1563,13 +1704,15 @@ bookingsRoutes.put('/:ref/questionnaire', async (c) => {
       `SELECT naam_organisator, naam_partner1, feest_datum FROM bookings WHERE ${where}`,
       whereParams
     )
-    await sendQuestionnaireNotificationForBooking(c.env, c.req.url, {
-      naam: String(row?.naam_organisator || row?.naam_partner1 || 'Klant'),
-      datum: String(row?.feest_datum || ''),
-      isUpdate,
-      formulaUpgrade: formulaUpgraded,
-      earlyReceptionAfterContract: earlyReceptionPriceChangeAfterContract,
-    })
+    if (!(isUpdate && draftNotificationAlreadySent)) {
+      await sendQuestionnaireNotificationForBooking(c.env, c.req.url, {
+        naam: String(row?.naam_organisator || row?.naam_partner1 || 'Klant'),
+        datum: String(row?.feest_datum || ''),
+        isUpdate,
+        formulaUpgrade: formulaUpgraded,
+        earlyReceptionAfterContract: earlyReceptionPriceChangeAfterContract,
+      })
+    }
   } catch (e) {
     console.error('Vragenlijst notificatie e-mail mislukt:', e)
   }
