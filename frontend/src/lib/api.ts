@@ -63,6 +63,23 @@ export async function updateStatus(id: number, status: Partial<Pick<Booking, 'st
   }
 }
 
+export async function saveQuestionnaireDraft(id: string, payload: Partial<Booking>): Promise<{ success: boolean; error?: string }> {
+  try {
+    const res = await fetch(`${BASE}/${id}/questionnaire-draft`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const data = await res.json().catch(() => ({})) as { success?: boolean; error?: string }
+    if (!res.ok || data.success !== true) {
+      return { success: false, error: data.error || 'Tussentijds opslaan is niet gelukt.' }
+    }
+    return { success: true }
+  } catch {
+    return { success: false, error: 'Geen verbinding met de server.' }
+  }
+}
+
 export async function submitQuestionnaire(id: string, payload: Partial<Booking>): Promise<{ success: boolean; error?: string }> {
   const {
     id: _bookingId,
