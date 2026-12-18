@@ -1,14 +1,7 @@
 import { Hono } from 'hono'
 import { buildMail, gmailQuery, header, isSent, matchesContact, messageText, normalizeEmail, passwordMatches, type GmailMessage } from '../lib/gmailCommunication'
 
-type Bindings = {
-  DB?: D1Database
-  GMAIL_CLIENT_ID?: string
-  GMAIL_CLIENT_SECRET?: string
-  GMAIL_COMMUNICATION_REFRESH_TOKEN?: string
-  GMAIL_COMMUNICATION_PASSWORD?: string
-  GMAIL_ACCOUNT?: string
-}
+import { communicationSessionRoutes, hasCommunicationSession, type CommunicationBindings as Bindings } from '../lib/communicationSession'
 
 export const communicationRoutes = new Hono<{ Bindings: Bindings }>()
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me'
@@ -24,12 +17,23 @@ communicationRoutes.use('*', async (c, next) => {
   if (expected.length < 24 || !c.env.GMAIL_COMMUNICATION_REFRESH_TOKEN || !c.env.GMAIL_CLIENT_ID || !c.env.GMAIL_CLIENT_SECRET) {
     return c.json({ error: 'De beveiligde Gmail-koppeling is nog niet ingesteld.' }, 503)
   }
-  const authorization = c.req.header('Authorization') || ''
-  if (!authorization.startsWith('Bearer ') || !await passwordMatches(authorization.slice(7), expected)) {
-    return c.json({ error: 'Onjuist communicatie-wachtwoord.' }, 401)
-  }
   const origin = c.req.header('Origin')
   if (origin && origin !== new URL(c.req.url).origin) return c.json({ error: 'Ongeldige herkomst.' }, 403)
+  await next()
+})
+
+communicationRoutes.route('/session', communicationSessionRoutes)
+
+communicationRoutes.use('*', async (c, next) => {
+  const authorization = c.req.header('Authorization') || ''
+  const expected = c.env.GMAIL_COMMUNICATION_PASSWORD || ''
+  const legacy = authorization.startsWith('Bearer ') && await passwordMatches(authorization.slice(7), expected)
+  if (!legacy) {
+    if (!await hasCommunicationSession(c)) return c.json({ error: 'Meld je aan om Gmail te openen.' }, 401)
+    if (c.req.method !== 'GET' && (c.req.header('Origin') !== new URL(c.req.url).origin || c.req.header('X-CRM-Communication') !== '1')) {
+      return c.json({ error: 'Ongeldige herkomst.' }, 403)
+    }
+  }
   await next()
 })
 
