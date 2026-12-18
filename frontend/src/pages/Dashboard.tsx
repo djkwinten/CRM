@@ -1215,8 +1215,14 @@ export function Dashboard() {
   const afgelopen = bevestigd
     .filter(b => b.feest_datum && b.feest_datum < today)
     .sort((a, b) => (b.feest_datum || '').localeCompare(a.feest_datum || ''))
-  const canShowReviewRequest = (b: Booking) =>
-    !!b.feest_datum && b.feest_datum >= '2026-12-01' && b.feest_datum < today && !!b.email
+  const canShowReviewRequest = (b: Booking) => {
+    const rawCreatedAt = b.created_at || ''
+    const normalizedCreatedAt = /^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$/.test(rawCreatedAt)
+      ? `${rawCreatedAt.replace(' ', 'T')}Z`
+      : rawCreatedAt
+    const createdAt = Date.parse(normalizedCreatedAt)
+    return Number.isFinite(createdAt) && createdAt >= Date.parse('2026-12-01T00:00:00Z') && !!b.email
+  }
 
   const filterFn = (b: Booking) =>
     displayNaam(b).toLowerCase().includes(search.toLowerCase()) ||
