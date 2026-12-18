@@ -1212,7 +1212,11 @@ export function Dashboard() {
   const bevestigd = actief.filter(b => !b.is_aanvraag)
   const aanvragen = actief.filter(b => b.is_aanvraag)
   const komend = bevestigd.filter(b => !b.feest_datum || b.feest_datum >= today)
-  const afgelopen = bevestigd.filter(b => b.feest_datum && b.feest_datum < today)
+  const afgelopen = bevestigd
+    .filter(b => b.feest_datum && b.feest_datum < today)
+    .sort((a, b) => (b.feest_datum || '').localeCompare(a.feest_datum || ''))
+  const canShowReviewRequest = (b: Booking) =>
+    !!b.feest_datum && b.feest_datum >= '2026-12-01' && b.feest_datum < today && !!b.email
 
   const filterFn = (b: Booking) =>
     displayNaam(b).toLowerCase().includes(search.toLowerCase()) ||
@@ -1595,7 +1599,7 @@ export function Dashboard() {
                           </button>
                         )}
                         {/* Review knop — alleen zichtbaar na feestdatum */}
-                        {b.feest_datum && new Date(b.feest_datum) < new Date() && b.email && (
+                        {canShowReviewRequest(b) && (
                           <button
                             onClick={() => openMailTemplate(b, 'review_request')}
                             disabled={reviewSending === b.id}
@@ -1647,7 +1651,7 @@ export function Dashboard() {
                               {feestHerinneringSending === b.id ? '...' : b.feest_herinnering_sent_at ? '📅 Mail verstuurd' : '📅 Feest nadert'}
                             </button>
                           )}
-                          {b.feest_datum && new Date(b.feest_datum) < new Date() && b.email && (
+                          {canShowReviewRequest(b) && (
                             <button
                               onClick={() => openMailTemplate(b, 'review_request')}
                               disabled={reviewSending === b.id}
