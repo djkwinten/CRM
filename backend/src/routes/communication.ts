@@ -1,0 +1,126 @@
+import { Hono } from 'hono'
+import { buildMail, gmailQuery, header, isSent, matchesContact, messageText, normalizeEmail, passwordMatches, type GmailMessage } from '../lib/gmailCommunication'
+
+type Bindings = {
+  DB?: D1Database
+  GMAIL_CLIENT_ID?: string
+  GMAIL_CLIENT_SECRET?: string
+  GMAIL_COMMUNICATION_REFRESH_TOKEN?: string
+  GMAIL_COMMUNICATION_PASSWORD?: string
+  GMAIL_ACCOUNT?: string
+}
+
+export const communicationRoutes = new Hono<{ Bindings: Bindings }>()
+const API = 'https://gmail.googleapis.com/gmail/v1/users/me'
+
+class MailError extends Error {
+  code: number
+  constructor(message: string, code = 502) { super(message); this.code = code }
+}
+
+communicationRoutes.use('*', async (c, next) => {
+  c.header('Cache-Control', 'no-store, private')
+  const expected = c.env.GMAIL_COMMUNICATION_PASSWORD || ''
+  if (expected.length < 24 || !c.env.GMAIL_COMMUNICATION_REFRESH_TOKEN || !c.env.GMAIL_CLIENT_ID || !c.env.GMAIL_CLIENT_SECRET) {
+    return c.json({ error: 'De beveiligde Gmail-koppeling is nog niet ingesteld.' }, 503)
+  }
+  const authorization = c.req.header('Authorization') || ''
+  if (!authorization.startsWith('Bearer ') || !await passwordMatches(authorization.slice(7), expected)) {
+    return c.json({ error: 'Onjuist communicatie-wachtwoord.' }, 401)
+  }
+  const origin = c.req.header('Origin')
+  if (origin && origin !== new URL(c.req.url).origin) return c.json({ error: 'Ongeldige herkomst.' }, 403)
+  await next()
+})
+
+async function bookingContact(env: Bindings, value: string): Promise<string> {
+  if (!env.DB) throw new MailError('Database niet beschikbaar.', 503)
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 1) throw new MailError('Boeking niet gevonden.', 404)
+  const booking = await env.DB.prepare('SELECT email FROM bookings WHERE id = ?').bind(Number(value)).first<{ email?: string }>()
+  if (!booking) throw new MailError('Boeking niet gevonden.', 404)
+  const contact = normalizeEmail(booking.email)
+  if (!contact) throw new MailError('Deze boeking heeft geen geldig e-mailadres.', 400)
+  if (contact === normalizeEmail(env.GMAIL_ACCOUNT || 'djkwinten@gmail.com')) throw new MailError('Het klantadres mag niet je eigen Gmail-adres zijn.', 400)
+  return contact
+}
+async function gmail<T>(token: string, path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(API + path, { ...init, headers: { Authorization: 'Bearer ' + token, Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) } })
+  if (!res.ok) throw new MailError('Gmail kon de aanvraag niet verwerken (' + res.status + ').')
+  return await res.json() as T
+}
+async function getAccess(env: Bindings): Promise<{ token: string; account: string }> {
+  const res = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({
+    client_id: env.GMAIL_CLIENT_ID || '', client_secret: env.GMAIL_CLIENT_SECRET || '',
+    refresh_token: env.GMAIL_COMMUNICATION_REFRESH_TOKEN || '', grant_type: 'refresh_token'
+  }) })
+  const data = await res.json() as { access_token?: string }
+  if (!res.ok || !data.access_token) throw new MailError('Gmail-toestemming kon niet worden vernieuwd. Controleer de nieuwe token.')
+  const account = normalizeEmail(env.GMAIL_ACCOUNT || 'djkwinten@gmail.com')
+  const profile = await gmail<{ emailAddress?: string }>(data.access_token, '/profile')
+  if (!account || normalizeEmail(profile.emailAddress) !== account) throw new MailError('Het gekoppelde Gmail-account komt niet overeen.')
+  return { token: data.access_token, account }
+}
+function messageId(value: unknown): string {
+  if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(value)) throw new MailError('Ongeldig bericht.', 400)
+  return value
+}
+async function fetchMessage(token: string, id: string, format: 'full' | 'metadata'): Promise<GmailMessage> {
+  return gmail<GmailMessage>(token, '/messages/' + messageId(id) + '?format=' + format)
+}
+
+communicationRoutes.get('/:id/messages', async c => {
+  try {
+    const contact = await bookingContact(c.env, c.req.param('id'))
+    const { token } = await getAccess(c.env)
+    const params = new URLSearchParams({ q: gmailQuery(contact), maxResults: '12' })
+    const page = c.req.query('page')
+    if (page) {
+      if (page.length > 1000) throw new MailError('Ongeldige pagina.', 400)
+      params.set('pageToken', page)
+    }
+    const list = await gmail<{ messages?: { id: string }[]; nextPageToken?: string }>(token, '/messages?' + params)
+    const result = []
+    // Keep requests below Workers Free subrequest limits: at most 27 per page.
+    for (const entry of list.messages || []) {
+      const metadata = await fetchMessage(token, entry.id, 'metadata')
+      if (!matchesContact(metadata, contact)) continue
+      const full = await fetchMessage(token, entry.id, 'full')
+      if (!matchesContact(full, contact)) continue
+      result.push({
+        id: full.id, threadId: full.threadId || '', sent: isSent(full),
+        from: header(full, 'From'), to: header(full, 'To'), subject: header(full, 'Subject') || '(geen onderwerp)',
+        date: Number(full.internalDate || 0), body: messageText(full),
+        canReply: !!(full.threadId && header(full, 'Message-ID'))
+      })
+    }
+    result.sort((a, b) => b.date - a.date)
+    return c.json({ messages: result, nextPage: list.nextPageToken || null, contact })
+  } catch (error) {
+    return c.json({ error: error instanceof MailError ? error.message : 'Gmail ophalen is mislukt.' }, { status: (error instanceof MailError ? error.code : 502) as 400 | 404 | 502 | 503 })
+  }
+})
+
+communicationRoutes.post('/:id/send', async c => {
+  try {
+    const contact = await bookingContact(c.env, c.req.param('id'))
+    const body = await c.req.json().catch(() => null) as { body?: unknown; subject?: unknown; replyId?: unknown; contact?: unknown } | null
+    if (!body || body.contact !== contact) throw new MailError('Het e-mailadres is gewijzigd. Vernieuw eerst de communicatie.', 400)
+    if (typeof body.body !== 'string' || !body.body.trim() || body.body.length > 30000) throw new MailError('Vul een bericht in (maximaal 30.000 tekens).', 400)
+    const { token, account } = await getAccess(c.env)
+    let original: GmailMessage | undefined
+    let subject = typeof body.subject === 'string' ? body.subject.trim() : ''
+    if (body.replyId) {
+      original = await fetchMessage(token, messageId(body.replyId), 'metadata')
+      if (!matchesContact(original, contact)) throw new MailError('Dit bericht hoort niet bij deze klant.', 400)
+      subject = header(original, 'Subject').replace(/^(re:\s*)+/i, '')
+      subject = 'Re: ' + subject
+    }
+    if (!subject.trim() || subject.length > 250 || /[\r\n]/.test(subject)) throw new MailError('Vul een geldig onderwerp in (maximaal 250 tekens).', 400)
+    const payload = buildMail(account, contact, subject, body.body.trim(), original)
+    const result = await gmail<{ id?: string }>(token, '/messages/send', { method: 'POST', body: JSON.stringify(payload) })
+    if (!result.id) throw new MailError('Gmail heeft geen bevestiging van verzending teruggestuurd. Controleer Verzonden voordat je opnieuw verstuurt.')
+    return c.json({ success: true, id: result.id })
+  } catch (error) {
+    return c.json({ error: error instanceof MailError ? error.message : 'Verzending niet bevestigd. Controleer Verzonden voordat je opnieuw probeert.' }, { status: (error instanceof MailError ? error.code : 502) as 400 | 404 | 502 | 503 })
+  }
+})
