@@ -1221,7 +1221,7 @@ export function Dashboard() {
       ? `${rawCreatedAt.replace(' ', 'T')}Z`
       : rawCreatedAt
     const createdAt = Date.parse(normalizedCreatedAt)
-    return Number.isFinite(createdAt) && createdAt >= Date.parse('2026-12-01T00:00:00Z') && !!b.email
+    return Number.isFinite(createdAt) && createdAt >= Date.parse('2026-12-01T00:00:00Z') && !!b.feest_datum && b.feest_datum < today && !!b.email
   }
 
   const filterFn = (b: Booking) =>
