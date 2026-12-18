@@ -11,6 +11,7 @@ import { templatesRoutes } from './routes/templates'
 import { mailRoutes } from './routes/mail'
 import { filesRoutes } from './routes/files'
 import { runGmailImport } from './lib/gmailIntake'
+import { communicationRoutes } from './routes/communication'
 
 type Bindings = {
   DB?: D1Database
@@ -20,6 +21,8 @@ type Bindings = {
   GMAIL_CLIENT_ID?: string
   GMAIL_CLIENT_SECRET?: string
   GMAIL_REFRESH_TOKEN?: string
+  GMAIL_COMMUNICATION_REFRESH_TOKEN?: string
+  GMAIL_COMMUNICATION_PASSWORD?: string
   GMAIL_ACCOUNT?: string
   GMAIL_LABEL_NAME?: string
   GMAIL_EXPECTED_FROM?: string
@@ -48,6 +51,7 @@ app.route('/api/export', exportRoutes)
 app.route('/api/venues', venuesRoutes)
 app.route('/api/templates', templatesRoutes)
 app.route('/api/mail', mailRoutes)
+app.route('/api/communication', communicationRoutes)
 app.route('/api/files', filesRoutes)
 
 // When this API is deployed together with the frontend assets, let React handle
