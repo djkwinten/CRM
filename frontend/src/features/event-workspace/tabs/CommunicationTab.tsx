@@ -5,8 +5,10 @@ import { Booking } from '../../../types/booking'
 type Message = { id: string; threadId: string; sent: boolean; from: string; to: string; subject: string; date: number; body: string; canReply: boolean }
 type Page = { messages: Message[]; nextPage: string | null; contact: string }
 
-// Kept only in memory while this CRM tab is open; never written to browser storage.
-let unlockedPassword = ''
+type Session = { trusted: boolean; unlocked: boolean }
+class CommunicationError extends Error {
+  constructor(message: string, public readonly status: number) { super(message) }
+}
 const field = 'w-full rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-900'
 const primary = 'rounded-xl bg-[#007AFF] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50'
 const secondary = 'rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 disabled:opacity-50'
@@ -18,15 +20,14 @@ function whatsappUrl(value: string) {
   return /^\+[1-9]\d{7,14}$/.test(phone) ? 'https://wa.me/' + phone.slice(1) : null
 }
 
-async function request<T>(path: string, password: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch('/api/communication/' + path, {
-    ...init, cache: 'no-store',
-    headers: { Authorization: 'Bearer ' + password, ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
+    ...init, cache: 'no-store', credentials: 'same-origin',
+    headers: { 'X-CRM-Communication': '1', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
   })
   const data = await res.json().catch(() => ({})) as T & { error?: string }
   if (!res.ok) {
-    if (res.status === 401) unlockedPassword = ''
-    throw new Error(data.error || 'Communicatie niet beschikbaar.')
+    throw new CommunicationError(data.error || 'Communicatie niet beschikbaar.', res.status)
   }
   return data
 }
@@ -37,6 +38,11 @@ export function CommunicationTab({ booking }: { booking: Booking }) {
 
 function CommunicationContent({ booking }: { booking: Booking }) {
   const [password, setPassword] = useState('')
+  const [pin, setPin] = useState('')
+  const [confirmPin, setConfirmPin] = useState('')
+  const [trusted, setTrusted] = useState(false)
+  const [checking, setChecking] = useState(true)
+  const [authBusy, setAuthBusy] = useState(false)
   const [unlocked, setUnlocked] = useState(false)
   const [messages, setMessages] = useState<Message[]>([])
   const [contact, setContact] = useState('')
@@ -51,18 +57,18 @@ function CommunicationContent({ booking }: { booking: Booking }) {
   const [subject, setSubject] = useState('')
   const [body, setBody] = useState('')
   const controller = useRef<AbortController | null>(null)
+  const sessionChannel = useRef<BroadcastChannel | null>(null)
   const whatsapp = whatsappUrl(booking.telefoon || '')
 
-  async function load(secret: string, page?: string) {
+  async function load(page?: string) {
     controller.current?.abort()
     const active = new AbortController()
     controller.current = active
     setBusy(true); setError('')
     try {
-      const result = await request<Page>(booking.id + '/messages' + (page ? '?page=' + encodeURIComponent(page) : ''), secret, { signal: active.signal })
+      const result = await request<Page>(booking.id + '/messages' + (page ? '?page=' + encodeURIComponent(page) : ''), { signal: active.signal })
       if (active.signal.aborted) return
-      unlockedPassword = secret
-      setPassword(''); setUnlocked(true); setContact(result.contact); setNextPage(result.nextPage)
+      setUnlocked(true); setContact(result.contact); setNextPage(result.nextPage)
       setMessages(previous => {
         if (!page) return result.messages
         return [...new Map([...previous, ...result.messages].map(mail => [mail.id, mail])).values()].sort((a, b) => b.date - a.date)
@@ -70,14 +76,65 @@ function CommunicationContent({ booking }: { booking: Booking }) {
     } catch (e) {
       if (!active.signal.aborted) {
         setError(e instanceof Error ? e.message : 'Ophalen mislukt.')
-        if (!unlockedPassword) { setUnlocked(false); setMessages([]); setContact('') }
+        if (e instanceof CommunicationError && e.status === 401) { clearMail(); await checkSession(false) }
       }
     } finally { if (!active.signal.aborted) setBusy(false) }
   }
+  function clearMail() {
+    setUnlocked(false); setMessages([]); setContact(''); setNextPage(null); setExpanded(null)
+    setComposer(false); setBody(''); setSubject(''); setReply(null); setNotice('')
+  }
+
+  async function checkSession(loadMessages = true) {
+    try {
+      const session = await request<Session>('session/status')
+      setTrusted(session.trusted)
+      if (session.unlocked && loadMessages) { setUnlocked(true); await load() }
+      if (!session.unlocked) clearMail()
+    } catch (e) {
+      clearMail()
+      setError(e instanceof Error ? e.message : 'Aanmeldstatus ophalen mislukt.')
+    } finally { setChecking(false) }
+  }
   useEffect(() => {
-    if (unlockedPassword) void load(unlockedPassword)
-    return () => controller.current?.abort()
+    void checkSession()
+    const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('crm-communication-session') : null
+    sessionChannel.current = channel
+    if (channel) channel.onmessage = event => {
+      if (event.data === 'locked' || event.data === 'forgotten') {
+        controller.current?.abort()
+        setBusy(false); clearMail()
+        if (event.data === 'forgotten') setTrusted(false)
+      }
+    }
+    const checkOnFocus = () => { if (document.visibilityState === 'visible') void checkSession(false) }
+    document.addEventListener('visibilitychange', checkOnFocus)
+    return () => {
+      controller.current?.abort()
+      channel?.close()
+      sessionChannel.current = null
+      document.removeEventListener('visibilitychange', checkOnFocus)
+    }
   }, [booking.id])
+
+  async function openGmail() {
+    if (authBusy || pin.length !== 4) return
+    if (!trusted && pin !== confirmPin) { setError('De twee PIN-codes komen niet overeen.'); return }
+    setAuthBusy(true); setError('')
+    try {
+      const session = await request<Session>(trusted ? 'session/unlock' : 'session/register', {
+        method: 'POST', body: JSON.stringify(trusted ? { pin } : { password, pin }),
+      })
+      setPassword(''); setPin(''); setConfirmPin('')
+      setTrusted(session.trusted); setUnlocked(session.unlocked)
+      if (session.unlocked) await load()
+    } catch (e) {
+      const message = e instanceof Error ? e.message : 'Aanmelden mislukt.'
+      setPin(''); setConfirmPin('')
+      await checkSession(false)
+      setError(message)
+    } finally { setAuthBusy(false) }
+  }
 
   function compose(message: Message | null) {
     setReply(message)
@@ -86,23 +143,30 @@ function CommunicationContent({ booking }: { booking: Booking }) {
   }
 
   async function send() {
-    if (!unlockedPassword || sending || !body.trim() || !subject.trim()) return
+    if (!unlocked || sending || !body.trim() || !subject.trim()) return
     if (!window.confirm('E-mail versturen naar ' + contact + '?')) return
     setSending(true); setError(''); setNotice('')
     try {
-      await request(booking.id + '/send', unlockedPassword, { method: 'POST', body: JSON.stringify({ contact, subject, body, replyId: reply?.id }) })
+      await request(booking.id + '/send', { method: 'POST', body: JSON.stringify({ contact, subject, body, replyId: reply?.id }) })
       setComposer(false); setBody(''); setReply(null); setNotice('E-mail verzonden via Gmail.')
-      await load(unlockedPassword)
+      await load()
     } catch (e) {
       setError((e instanceof Error ? e.message : 'Verzending mislukt.') + ' Controleer zo nodig eerst je Gmail-map Verzonden.')
-      if (!unlockedPassword) { setUnlocked(false); setMessages([]); setContact(''); setComposer(false); setBody(''); setReply(null) }
+      if (e instanceof CommunicationError && e.status === 401) { clearMail(); await checkSession(false) }
     } finally { setSending(false) }
   }
 
-  function lock() {
-    controller.current?.abort(); unlockedPassword = ''
-    setPassword(''); setUnlocked(false); setMessages([]); setContact(''); setNextPage(null); setBusy(false)
-    setComposer(false); setBody(''); setSubject(''); setReply(null); setError(''); setNotice('')
+  async function lock(forget = false) {
+    if (authBusy) return
+    setAuthBusy(true)
+    controller.current?.abort(); setBusy(false); setError('')
+    try {
+      const session = await request<Session>(forget ? 'session/forget' : 'session/lock', { method: 'POST', body: '{}' })
+      clearMail(); setTrusted(session.trusted); setPassword(''); setPin(''); setConfirmPin('')
+      sessionChannel.current?.postMessage(forget ? 'forgotten' : 'locked')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Vergrendelen mislukt.')
+    } finally { setAuthBusy(false) }
   }
 
   return (
@@ -111,14 +175,20 @@ function CommunicationContent({ booking }: { booking: Booking }) {
         <h2 className="font-bold text-gray-900 flex items-center gap-2"><MessageSquare size={18} className="text-[#007AFF]" /> Communicatie</h2>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {whatsapp && <a className="rounded-xl bg-green-50 px-4 py-2 text-sm font-semibold text-green-700" href={whatsapp} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>}
-          {unlocked && <><button className={primary} onClick={() => compose(null)} disabled={busy || sending}>Nieuwe e-mail</button><button className={secondary} onClick={() => void load(unlockedPassword)} disabled={busy || sending}>Vernieuwen</button><button className={secondary} onClick={lock} disabled={sending}>Vergrendelen</button></>}
+          {unlocked && <><button className={primary} onClick={() => compose(null)} disabled={busy || sending}>Nieuwe e-mail</button><button className={secondary} onClick={() => void load()} disabled={busy || sending}>Vernieuwen</button><button className={secondary} onClick={() => void lock()} disabled={sending || authBusy}>Vergrendelen</button><button className={secondary} onClick={() => void lock(true)} disabled={sending || authBusy}>Apparaat vergeten</button></>}
         </div>
         {whatsapp && <p className="mt-2 text-xs text-gray-500">WhatsApp opent het gesprek; berichten worden hier nog niet ingelezen.</p>}
         <h3 className="mt-5 flex items-center gap-2 font-semibold text-gray-900"><Mail size={17} className="text-[#007AFF]" /> Gmail</h3>
-        {!unlocked && <form className="mt-3 space-y-3" onSubmit={e => { e.preventDefault(); void load(password) }}>
-          <p className="text-sm text-gray-500">Log in met je persoonlijke communicatie-wachtwoord om klantmails te bekijken en te beantwoorden.</p>
-          <label className="block text-xs font-semibold text-gray-700">Communicatie-wachtwoord<input className={field + ' mt-1'} type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required /></label>
-          <button type="submit" className={primary} disabled={busy || !password}>{busy ? 'Verbinden…' : 'Gmail openen'}</button>
+        {checking && <p className="mt-3 text-sm text-gray-500">Aanmelding controleren…</p>}
+        {!checking && !unlocked && <form className="mt-3 space-y-3" onSubmit={e => { e.preventDefault(); void openGmail() }}>
+          <p className="text-sm text-gray-500">{trusted ? 'Ontgrendel Gmail met je viercijferige PIN.' : 'Meld dit apparaat eenmalig aan met je lange wachtwoord en kies een PIN van vier cijfers. Dit apparaat blijft 30 dagen vertrouwd.'}</p>
+          {!trusted && <label className="block text-xs font-semibold text-gray-700">Communicatie-wachtwoord<input className={field + ' mt-1'} type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required /></label>}
+          <label className="block text-xs font-semibold text-gray-700">{trusted ? 'PIN-code' : 'Kies een PIN-code'}<input className={field + ' mt-1 max-w-36 text-center tracking-[0.3em]'} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="off" value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} required /></label>
+          {!trusted && <label className="block text-xs font-semibold text-gray-700">Bevestig PIN-code<input className={field + ' mt-1 max-w-36 text-center tracking-[0.3em]'} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="off" value={confirmPin} onChange={e => setConfirmPin(e.target.value.replace(/\D/g, '').slice(0, 4))} required /></label>}
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" className={primary} disabled={authBusy || pin.length !== 4 || (!trusted && (!password || confirmPin.length !== 4))}>{authBusy ? 'Verbinden…' : 'Gmail openen'}</button>
+            {trusted && <button type="button" className={secondary} disabled={authBusy} onClick={() => void lock(true)}>PIN vergeten?</button>}
+          </div>
         </form>}
         {error && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         {notice && <p role="status" className="mt-3 rounded-xl bg-green-50 p-3 text-sm text-green-700">{notice}</p>}
@@ -146,7 +216,7 @@ function CommunicationContent({ booking }: { booking: Booking }) {
               </div>}
             </article>)}
           </div>
-          {nextPage && <button className={secondary + ' mt-3'} disabled={busy || sending} onClick={() => void load(unlockedPassword, nextPage)}>Oudere e-mails laden</button>}
+          {nextPage && <button className={secondary + ' mt-3'} disabled={busy || sending} onClick={() => void load(nextPage)}>Oudere e-mails laden</button>}
         </>}
       </section>
       {booking.source_original_message && <section className="bg-white rounded-2xl shadow-sm p-5">
