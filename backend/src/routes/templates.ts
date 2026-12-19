@@ -117,6 +117,38 @@ function bodyToHtml(body: string): string {
     .map(p => `<p style="margin:0 0 16px;line-height:1.65;color:#374151;">${p.replace(/\n/g, '<br>')}</p>`)
     .join('')
 }
+// Production D1 stores some booking settings separately to avoid the column limit.
+// Read the available schema instead of assuming every optional column exists.
+async function templateBookingSelectSql(env: Bindings): Promise<string> {
+  const columns = new Set((await query<{ name: string }>(env, 'PRAGMA table_info(bookings)')).map(row => row.name))
+  const receptionColumns = new Set((await query<{ name: string }>(env, 'PRAGMA table_info(booking_early_reception_settings)')).map(row => row.name))
+  const meetingColumns = new Set((await query<{ name: string }>(env, 'PRAGMA table_info(wedding_meetings)')).map(row => row.name))
+  const fields: Record<string, string> = {
+    id: '0', feest_datum: "''", type_feest: "'Algemeen'", naam_organisator: "''",
+    naam_partner1: 'NULL', naam_partner2: 'NULL', email: "''", locatie_naam: 'NULL',
+    is_aanvraag: '0', slug: 'NULL', afgewezen_reden: 'NULL', status_voorschot: '0',
+    basisprijs: '0', totaalprijs: '0', extra_prijzen: 'NULL', ceremonie_set: '0',
+    digital_booth: '0', retro_booth: '0', draadloze_speaker: '0', karaoke: '0',
+  }
+  const projections = Object.entries(fields).map(([field, fallback]) =>
+    columns.has(field) ? `bookings.${field}` : `${fallback} AS ${field}`)
+  const legacyReception = columns.has('vroeger_aanwezig_receptie') ? 'bookings.vroeger_aanwezig_receptie' : 'NULL'
+  const separateReception = receptionColumns.has('booking_id') && receptionColumns.has('early_reception')
+    ? '(SELECT early_reception FROM booking_early_reception_settings ers WHERE ers.booking_id = bookings.id)'
+    : 'NULL'
+  projections.push(`COALESCE(${separateReception}, ${legacyReception}, 0) AS vroeger_aanwezig_receptie`)
+  const meeting = meetingColumns.has('booking_id') && meetingColumns.has('meeting_at')
+    ? '(SELECT meeting_at FROM wedding_meetings wm WHERE wm.booking_id = bookings.id)'
+    : columns.has('wedding_meeting_at') ? 'bookings.wedding_meeting_at' : 'NULL'
+  projections.push(`${meeting} AS wedding_meeting_at`)
+  for (const [field, alias] of [['contract_pdf', 'has_contract_pdf'], ['billit_factuur_pdf', 'has_billit_factuur_pdf']]) {
+    projections.push(columns.has(field)
+      ? `CASE WHEN bookings.${field} IS NOT NULL AND bookings.${field} != '' THEN 1 ELSE 0 END AS ${alias}`
+      : `0 AS ${alias}`)
+  }
+  return `SELECT ${projections.join(', ')} FROM bookings WHERE bookings.id = ?`
+}
+
 async function buildPreview(env: Bindings, requestUrl: string, key: string, bookingId: string, overrides?: { subject?: string; body?: string }) {
   await ensureTemplates(env)
   const template = !env.DB && env.STORAGE
@@ -130,14 +162,7 @@ async function buildPreview(env: Bindings, requestUrl: string, key: string, book
         has_contract_pdf: raw.contract_pdf ? 1 : 0,
         has_billit_factuur_pdf: raw.billit_factuur_pdf ? 1 : 0,
       } as unknown as BookingRow) : null)
-    : await queryOne<BookingRow>(env, `
-      SELECT id, feest_datum, type_feest, naam_organisator, naam_partner1, naam_partner2, email,
-             locatie_naam, is_aanvraag, slug, afgewezen_reden, status_voorschot,
-             basisprijs, totaalprijs, extra_prijzen, ceremonie_set, digital_booth, retro_booth, draadloze_speaker, karaoke, vroeger_aanwezig_receptie, wedding_meeting_at,
-             CASE WHEN contract_pdf IS NOT NULL AND contract_pdf != '' THEN 1 ELSE 0 END AS has_contract_pdf,
-             CASE WHEN billit_factuur_pdf IS NOT NULL AND billit_factuur_pdf != '' THEN 1 ELSE 0 END AS has_billit_factuur_pdf
-      FROM bookings WHERE id = ?
-    `, [bookingId])
+    : await queryOne<BookingRow>(env, await templateBookingSelectSql(env), [bookingId])
   if (!booking) throw new Error('Boeking niet gevonden')
 
   const base = publicAppUrl(env, requestUrl)

@@ -101,6 +101,46 @@ assert.equal((await req('/'+key,'PUT',{...draft,name:'Andere naam',category:'Ove
 assert.equal((await req('/review_request','DELETE')).status,400)
 assert.equal((await req('/'+key,'DELETE')).status,200)
 assert.equal((await req('/'+key,'DELETE')).status,404)
+// Production D1 has reached its column limit: reception and meetings are stored separately.
+db.exec(`
+  ALTER TABLE bookings DROP COLUMN vroeger_aanwezig_receptie;
+  ALTER TABLE bookings DROP COLUMN wedding_meeting_at;
+  CREATE TABLE IF NOT EXISTS booking_early_reception_settings (
+    booking_id INTEGER PRIMARY KEY, early_reception INTEGER NOT NULL DEFAULT 0,
+    after_contract INTEGER NOT NULL DEFAULT 0
+  );
+  INSERT INTO bookings (id,feest_datum,type_feest,naam_organisator,email,slug,basisprijs,status_voorschot)
+    VALUES (2,'2027-07-03','Verjaardag','Sam','sam@example.com','sam-slug',700,1);
+  INSERT INTO booking_early_reception_settings (booking_id,early_reception) VALUES (2,1);
+  INSERT INTO wedding_meetings (booking_id,meeting_at) VALUES (1,'2027-05-29T20:00:00');
+`)
+const legacyColumnsBefore=db.prepare('PRAGMA table_info(bookings)').all()
+for (const key of ['review_request','voorschot_reminder','aanvraag_followup','dansfeest_je','dansfeest_jullie','trouwfeest_jullie']) {
+  const response=await req('/'+key+'/preview/1','POST',{})
+  assert.equal(response.status,200,JSON.stringify(await response.clone().json()))
+}
+const receptionPreview=await req('/dansfeest_je/preview/2','POST',{body:'{{formule}} | {{totaalprijs}} | {{restbedrag}}'})
+assert.equal(receptionPreview.status,200)
+const receptionData=await receptionPreview.json() as {body:string;missing:string[]}
+assert.match(receptionData.body,/Vanaf receptie aanwezig/)
+assert.match(receptionData.body,/775/)
+assert.match(receptionData.body,/675/)
+assert.deepEqual(receptionData.missing,[])
+const meetingPreview=await req('/trouwfeest_jullie/preview/1','POST',{body:'{{afspraakdatum}}'})
+assert.equal(meetingPreview.status,200)
+assert.match((await meetingPreview.json() as {body:string}).body,/zaterdag 29 mei 2027 20:00/)
+assert.deepEqual(db.prepare('PRAGMA table_info(bookings)').all(),legacyColumnsBefore)
+db.exec('DROP TABLE booking_early_reception_settings; DROP TABLE wedding_meetings')
+const noSideTables=await req('/review_request/preview/1','POST',{})
+assert.equal(noSideTables.status,200)
+// A legacy installation with inline fields but no separate tables still works.
+db.exec("ALTER TABLE bookings ADD COLUMN vroeger_aanwezig_receptie INTEGER DEFAULT 0; ALTER TABLE bookings ADD COLUMN wedding_meeting_at TEXT; UPDATE bookings SET vroeger_aanwezig_receptie=1 WHERE id=2; UPDATE bookings SET wedding_meeting_at='2027-05-29T20:00:00' WHERE id=1")
+const inlineReception=await req('/dansfeest_je/preview/2','POST',{body:'{{formule}} | {{totaalprijs}}'})
+assert.equal(inlineReception.status,200)
+assert.match((await inlineReception.json() as {body:string}).body,/Vanaf receptie aanwezig.*775/)
+const inlineMeeting=await req('/trouwfeest_jullie/preview/1','POST',{body:'{{afspraakdatum}}'})
+assert.equal(inlineMeeting.status,200)
+assert.match((await inlineMeeting.json() as {body:string}).body,/zaterdag 29 mei 2027 20:00/)
 const mail=buildMail('djkwinten@gmail.com','test@example.com','Voorbeeld','Dag!',undefined,[{name:'Overeenkomst.pdf',type:'application/pdf',base64:'SGVsbG8='}])
 const raw=decodeBase64Url(mail.raw)
 assert.match(raw,/multipart\/mixed/)
