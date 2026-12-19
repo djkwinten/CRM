@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { hasCommunicationSession, type CommunicationBindings } from '../lib/communicationSession'
 import { execute, queryOne, query } from '../lib/db'
-import { starterImagePath, weddingStarterTips } from '../../../shared/weddingTips'
+import { starterImagePath, weddingStarterTips, orderWeddingStarterTips, seatingTipId, WEDDING_STARTER_VERSION } from '../../../shared/weddingTips'
 
 type Bindings = CommunicationBindings & {STORAGE?:R2Bucket}
 export type PartyTip = {id:string;title:string;body:string;image:string;eventType:string;formula:string;published:boolean;shareMessage?:string}
@@ -14,15 +14,19 @@ async function read(env:Bindings):Promise<TipsConfig> {
   if(!env.DB)return empty
   await execute(env,'CREATE TABLE IF NOT EXISTS party_tips_config (id INTEGER PRIMARY KEY, config TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 0)')
   const row=await queryOne<{config:string;revision:number}>(env,'SELECT config,revision FROM party_tips_config WHERE id=1')
-  if(!row)return {enabled:true,tips:weddingStarterTips(),revision:0,starterVersion:1}
+  if(!row)return {enabled:true,tips:weddingStarterTips(),revision:0,starterVersion:WEDDING_STARTER_VERSION}
   const config={...JSON.parse(row.config),revision:row.revision} as TipsConfig
-  // Upgrade existing starter collections once, without changing their saved tips or settings.
-  // Persist the version on the next admin save so a deliberately removed new tip stays removed.
-  if(config.starterVersion!==1){
-    const [seating,...previous]=weddingStarterTips()
-    const previousIds=new Set(previous.map(t=>t.id))
+  // Apply the original seating-tip addition only to collections predating that update.
+  if((config.starterVersion??0)<1){
+    const starter=weddingStarterTips()
+    const seating=starter.find(t=>t.id===seatingTipId)!
+    const previousIds=new Set(starter.filter(t=>t.id!==seatingTipId).map(t=>t.id))
     if(config.tips.length<100&&config.tips.some(t=>previousIds.has(t.id))&&!config.tips.some(t=>t.id===seating.id))config.tips=[seating,...config.tips]
-    config.starterVersion=1
+  }
+  // Apply chronological order once; subsequent manual edits and order are respected.
+  if((config.starterVersion??0)<WEDDING_STARTER_VERSION){
+    config.tips=orderWeddingStarterTips(config.tips)
+    config.starterVersion=WEDDING_STARTER_VERSION
   }
   return config
 }
@@ -39,7 +43,7 @@ export function validateTips(value:unknown):TipsConfig {
     ids.add(t.id)
     return {id:t.id,title:t.title.trim(),body:t.body.trim(),image:t.image,eventType:t.eventType.trim(),formula:t.formula,published:t.published,...(t.shareMessage?.trim()?{shareMessage:t.shareMessage.trim()}: {})}
   })
-  return {enabled:data.enabled,revision:data.revision,tips,starterVersion:1}
+  return {enabled:data.enabled,revision:data.revision,tips,starterVersion:WEDDING_STARTER_VERSION}
 }
 export function visibleTips(config:TipsConfig,eventType:string,formula:string) {
   return config.enabled?config.tips.filter(t=>t.published&&(!t.eventType||t.eventType===eventType)&&(!t.formula||t.formula===formula)).map(({id,title,body,image,shareMessage})=>({id,title,body,image,...(shareMessage?{shareMessage}:{})})):[]

@@ -135,11 +135,28 @@ const stableId = (n: number) => '7ed00000-0000-4000-8000-' + String(n).padStart(
 const images = new Map(rows.map((row, i) => [stableId(1000+i+1), '/wedding-tips/'+row[2]+'.jpg']))
 export const starterImagePath = (id: string): string | undefined => images.get(id)
 export const surpriseMessage = "Lieve vrienden en familie ❤️\n\nPlannen jullie een leuke verrassing voor ons trouwfeest? Een speech, filmpje, spelletje of optreden? Superleuk!\n\nOm alles vlot te laten verlopen, vragen we jullie om dit ruim op voorhand af te stemmen met onze feestzaal, catering en DJ.\n\nZo kunnen zij rekening houden met de timing, het nodige technische materiaal voorzien en alles vooraf testen.\n\nNeem hiervoor contact op met onze vertrouwenspersoon:\n\n👤 Naam: …\n📞 Telefoonnummer: …\n\nEn verklap ons vooral niets! 🤫\n\nAlvast bedankt om er samen met ons een onvergetelijk feest van te maken!"
+// Presentation order follows preparation, reception, dinner, opening dance, party and finale.
+const chronologicalIds = [
+  22,21,3,17,15,9,10,6,16,
+  23,14,13,11,
+  26,1,2,
+  18,19,12,
+  4,7,5,20,8,24,25,
+].map(stableId)
+const chronologicalRank = new Map(chronologicalIds.map((id,i)=>[id,i]))
+export const seatingTipId = stableId(26)
+export const WEDDING_STARTER_VERSION = 2
+// Reorder only known tips; custom tips keep their existing slots, content and visibility.
+export function orderWeddingStarterTips<T extends {id:string}>(tips: T[]): T[] {
+  const known=tips.filter(t=>chronologicalRank.has(t.id)).sort((a,b)=>chronologicalRank.get(a.id)!-chronologicalRank.get(b.id)!)
+  let i=0
+  return tips.map(t=>chronologicalRank.has(t.id)?known[i++]:t)
+}
 export function weddingStarterTips() {
   // Keep the original stable IDs and image mappings for already saved tips.
   const tips = rows.map(([title, body], i) => ({
     id: stableId(i+1), title, body, image: stableId(1000+i+1), eventType: 'Trouw', formula: '', published: true,
     ...(i===20 ? {shareMessage:surpriseMessage} : {}),
   }))
-  return [tips[25], ...tips.slice(0,25)]
+  return orderWeddingStarterTips(tips)
 }
