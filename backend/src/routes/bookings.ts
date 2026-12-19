@@ -1,4 +1,6 @@
 import { Hono } from 'hono'
+import { readContacts, validateContacts } from '../lib/bookingContacts'
+import { partnerNameKeys, normalizedPartnerNames, completePartnerNames, fullPartnerNames, partnerPortalTitle, needsPartnerNames, prefillPartnerNames } from '../../../shared/contractPartnerNames'
 import { matchVenue, venueEnrichment, type VenueIdentity } from '../../../shared/venueMatching'
 import { readCloudVenues, patchCloudVenue } from '../lib/cloudVenues'
 import { query, queryOne, execute } from '../lib/db'
@@ -586,6 +588,10 @@ bookingsRoutes.post('/init', async (c) => {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         booking_id INTEGER NOT NULL UNIQUE,
         naam TEXT,
+        partner1_voornaam TEXT,
+        partner1_achternaam TEXT,
+        partner2_voornaam TEXT,
+        partner2_achternaam TEXT,
         email TEXT,
         gsm TEXT,
         klant_adres TEXT,
@@ -667,6 +673,18 @@ bookingsRoutes.get('/', async (c) => {
 })
 
 
+async function ensureContractPartnerNames(env: Bindings) {
+  for (const key of partnerNameKeys) {
+    try { await execute(env, 'ALTER TABLE booking_contract_info ADD COLUMN '+key+' TEXT') } catch { /* column already exists */ }
+  }
+}
+async function contractIdentityBooking(env: Bindings, id: string) {
+  const cols=await bookingColumnSet(env)
+  const fields=['type_feest','naam_partner1','naam_partner2','status_contract','status_vragenlijst','vragenlijst_updated_at','vragenlijst_first_submitted_at']
+  const sql=fields.map(k=>cols.has(k)?k:'NULL AS '+k).join(',')
+  return queryOne<Record<string,unknown>>(env,'SELECT '+sql+','+(cols.has('contract_pdf')?"CASE WHEN contract_pdf IS NOT NULL AND contract_pdf != '' THEN 1 ELSE 0 END":"0")+' AS has_contract_pdf FROM bookings WHERE id=?',[id])
+}
+
 // Contract Info workspace — apart van de uitgebreide vragenlijst
 bookingsRoutes.get('/:id/contract-info', async (c) => {
   const id = c.req.param('id')
@@ -675,6 +693,10 @@ bookingsRoutes.get('/:id/contract-info', async (c) => {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       booking_id INTEGER NOT NULL UNIQUE,
       naam TEXT,
+      partner1_voornaam TEXT,
+      partner1_achternaam TEXT,
+      partner2_voornaam TEXT,
+      partner2_achternaam TEXT,
       email TEXT,
       gsm TEXT,
       klant_adres TEXT,
@@ -701,6 +723,11 @@ bookingsRoutes.get('/:id/contract-info', async (c) => {
   try { await execute(c.env, `ALTER TABLE booking_contract_info ADD COLUMN uur_dansfeest TEXT`) } catch { /* already exists */ }
   try { await execute(c.env, `ALTER TABLE booking_contract_info ADD COLUMN contract_info_notified_at TEXT`) } catch { /* already exists */ }
 
+  await ensureContractPartnerNames(c.env)
+  const identity=await contractIdentityBooking(c.env,id)
+  if(!identity)return c.json({error:'Boeking niet gevonden'},404)
+  const contacts = identity.type_feest==='Trouw' ? await readContacts(c.env,id) : null
+  const extraContact = contacts ? {second_email:contacts.second_email,second_phone:contacts.second_phone} : {}
   const existing = await queryOne<Record<string, unknown>>(c.env, `SELECT * FROM booking_contract_info WHERE booking_id = ?`, [id])
   if (existing) {
     const bookingFinancial = await queryOne<Record<string, unknown>>(c.env, `
@@ -710,6 +737,9 @@ bookingsRoutes.get('/:id/contract-info', async (c) => {
     return c.json({
       contract_info: {
         ...existing,
+        ...extraContact,
+        requires_partner_names: needsPartnerNames(identity,existing,existing.event_type || identity.type_feest),
+        ...(needsPartnerNames(identity,existing,existing.event_type || identity.type_feest)&&!completePartnerNames(existing)?prefillPartnerNames(identity):{}),
         ...(bookingFinancial || {}),
         afgesproken_prijs: bookingFinancial?.totaalprijs ?? null,
       },
@@ -758,6 +788,9 @@ bookingsRoutes.get('/:id/contract-info', async (c) => {
     contract_info: {
       booking_id: b.id,
       naam,
+      ...extraContact,
+      requires_partner_names: needsPartnerNames(identity,null),
+      ...(needsPartnerNames(identity,null)?prefillPartnerNames(identity):{}),
       email: b.email || '',
       gsm: b.telefoon || '',
       klant_adres: b.adres_organisator || '',
@@ -797,6 +830,10 @@ bookingsRoutes.put('/:id/contract-info', async (c) => {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       booking_id INTEGER NOT NULL UNIQUE,
       naam TEXT,
+      partner1_voornaam TEXT,
+      partner1_achternaam TEXT,
+      partner2_voornaam TEXT,
+      partner2_achternaam TEXT,
       email TEXT,
       gsm TEXT,
       klant_adres TEXT,
@@ -823,18 +860,33 @@ bookingsRoutes.put('/:id/contract-info', async (c) => {
   try { await execute(c.env, `ALTER TABLE booking_contract_info ADD COLUMN uur_dansfeest TEXT`) } catch { /* already exists */ }
   try { await execute(c.env, `ALTER TABLE booking_contract_info ADD COLUMN contract_info_notified_at TEXT`) } catch { /* already exists */ }
 
-  const existingBeforeSave = await queryOne<{ contract_info_notified_at?: string | null }>(
-    c.env,
-    `SELECT contract_info_notified_at FROM booking_contract_info WHERE booking_id = ?`,
-    [id]
+  await ensureContractPartnerNames(c.env)
+  const identity=await contractIdentityBooking(c.env,id)
+  if(!identity)return c.json({success:false,error:'Boeking niet gevonden.'},404)
+  const existingBeforeSave = await queryOne<Record<string,unknown>>(
+    c.env, `SELECT * FROM booking_contract_info WHERE booking_id = ?`, [id]
   )
+  const weddingNamesRequired=needsPartnerNames(identity,existingBeforeSave,body.event_type || identity.type_feest)
+  const names=normalizedPartnerNames(body)
+  if(weddingNamesRequired&&!completePartnerNames(names)){
+    return c.json({success:false,error:'Vul de voornaam en achternaam van beide partners in.'},400)
+  }
+  if(weddingNamesRequired)body.naam=fullPartnerNames(names).join(' & ')
+  // Optional second contact uses the shared Communication settings; never overwrite preferences or group links.
+  let extraContact: ReturnType<typeof validateContacts> | null = null
+  if((body.event_type || identity.type_feest)==='Trouw' && (body.second_email || body.second_phone)){
+    const current=await readContacts(c.env,id)
+    try{
+      extraContact=validateContacts({...current,second_email:body.second_email||current.second_email,second_phone:body.second_phone||current.second_phone,second_name:current.second_name||(weddingNamesRequired?fullPartnerNames(names)[1]:'')})
+    }catch(error){return c.json({success:false,error:error instanceof Error?error.message:'Ongeldige tweede contactgegevens.'},400)}
+  }
 
   await execute(c.env, `
     INSERT INTO booking_contract_info (
       booking_id, naam, email, gsm, klant_adres, event_type, event_datum, locatie_naam, locatie_adres,
       aantal_gasten, uur_dansfeest, geluid_voorzien, licht_voorzien, dj_booth_nodig,
-      contract_ready, notes, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      contract_ready, notes, partner1_voornaam, partner1_achternaam, partner2_voornaam, partner2_achternaam, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
     ON CONFLICT(booking_id) DO UPDATE SET
       naam = excluded.naam,
       email = excluded.email,
@@ -851,6 +903,10 @@ bookingsRoutes.put('/:id/contract-info', async (c) => {
       dj_booth_nodig = excluded.dj_booth_nodig,
       contract_ready = excluded.contract_ready,
       notes = excluded.notes,
+      partner1_voornaam = COALESCE(excluded.partner1_voornaam,booking_contract_info.partner1_voornaam),
+      partner1_achternaam = COALESCE(excluded.partner1_achternaam,booking_contract_info.partner1_achternaam),
+      partner2_voornaam = COALESCE(excluded.partner2_voornaam,booking_contract_info.partner2_voornaam),
+      partner2_achternaam = COALESCE(excluded.partner2_achternaam,booking_contract_info.partner2_achternaam),
       updated_at = datetime('now')
   `, [
     id,
@@ -869,6 +925,7 @@ bookingsRoutes.put('/:id/contract-info', async (c) => {
     bool(body.dj_booth_nodig),
     body.contract_ready ? 1 : 0,
     body.notes ?? null,
+    ...partnerNameKeys.map(k=>weddingNamesRequired?names[k]:null),
   ])
 
   // Sync veilige basisvelden naar bookings, zodat de bestaande vragenlijst deze info overneemt.
@@ -881,6 +938,12 @@ bookingsRoutes.put('/:id/contract-info', async (c) => {
     }
   }
   addText('naam_organisator', body.naam)
+  if(weddingNamesRequired){
+    const [partner1,partner2]=fullPartnerNames(names)
+    addText('naam_partner1',partner1)
+    addText('naam_partner2',partner2)
+    if((await bookingColumnSet(c.env)).has('portal_title'))addText('portal_title',partnerPortalTitle(names))
+  }
   addText('email', body.email)
   addText('telefoon', body.gsm)
   addText('adres_organisator', body.klant_adres)
@@ -927,6 +990,10 @@ bookingsRoutes.put('/:id/contract-info', async (c) => {
       WHERE id = ?
     `, [basisprijs, extra_prijzen, totaalprijs, id])
   }
+
+  if(extraContact)await execute(c.env,`INSERT INTO booking_contacts (booking_id,second_name,second_email,second_phone) VALUES (?,?,?,?)
+    ON CONFLICT(booking_id) DO UPDATE SET second_name=CASE WHEN booking_contacts.second_name='' THEN excluded.second_name ELSE booking_contacts.second_name END,second_email=excluded.second_email,second_phone=excluded.second_phone`,
+    [id,extraContact.second_name,extraContact.second_email,extraContact.second_phone])
 
   // Stuur één automatische mail naar DJ zodra het contractformulier volledig is ingevuld.
   // Belangrijk: ContractInfoForm autosavet na volledige invulling; daarom bewaren we

@@ -1,3 +1,4 @@
+import { partnerPortalTitle } from '../../../shared/contractPartnerNames'
 import { TipsSlideshow, type PublicTip } from '../features/party-tips/TipsSlideshow'
 import { useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
@@ -105,7 +106,7 @@ export function EventPortal() {
   if (loading) return <div className="min-h-screen bg-[#F8F7F2] flex items-center justify-center text-gray-400 animate-pulse">Eventpagina laden...</div>
   if (!booking) return <div className="min-h-screen bg-[#F8F7F2] flex items-center justify-center text-gray-500">Eventpagina niet gevonden</div>
 
-  const title = booking.portal_title || booking.naam_organisator || 'Jullie eventpagina'
+  const title = booking.portal_title || (booking.type_feest==='Trouw' && contractInfo?.contract_ready ? partnerPortalTitle(contractInfo) : '') || booking.naam_organisator || 'Jullie eventpagina'
   const questionnairePath = booking.slug ? `/vragenlijst/${booking.slug}?direct=1` : `/formulier/${booking.id}?direct=1`
   const hasContract = !!(booking.contract_pdf || booking.has_contract_pdf)
   const hasFactuur = !!(booking.billit_factuur_pdf || booking.has_billit_factuur_pdf)
@@ -116,6 +117,8 @@ export function EventPortal() {
   const customerTabsUnlocked = contractGate.canAccessQuestionnaire
   const handleContractSaved = (info: BookingContractInfo) => {
     setContractInfo(info)
+    const firstNames=info.event_type==='Trouw'?partnerPortalTitle(info):''
+    if(firstNames)setBooking(current=>current?{...current,portal_title:firstNames}:current)
     const nextGate = getContractGateState(booking, info, true)
     setContractInfoSubmitted(nextGate.contractCompleted)
     setShowFirstContractPopup(false)

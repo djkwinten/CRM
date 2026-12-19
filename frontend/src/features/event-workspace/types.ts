@@ -1,6 +1,11 @@
+import type { PartnerNames } from '../../../../shared/contractPartnerNames'
+
 export type WorkspaceTab = 'overzicht' | 'contract' | 'bestanden' | 'communicatie'
 
-export interface BookingContractInfo {
+export interface BookingContractInfo extends PartnerNames {
+  requires_partner_names?: boolean
+  second_email?: string
+  second_phone?: string
   id?: number
   booking_id: number
   naam: string

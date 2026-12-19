@@ -1,3 +1,4 @@
+import { completePartnerNames, fullPartnerNames, partnerPortalTitle } from '../../../shared/contractPartnerNames'
 import { Booking } from '../types/booking'
 import { Venue, VenueSuggestion, VenueBooking } from '../types/venue'
 import { BookingContractInfo } from '../features/event-workspace/types'
@@ -253,14 +254,6 @@ export async function saveContractInfo(id: number, payload: Partial<BookingContr
     ...safePayload
   } = payload
 
-  saveLocalContractInfo(id, safePayload)
-  updateLocalBooking(id, {
-    aantal_gasten: safePayload.aantal_gasten ?? undefined,
-    uur_dansfeest: safePayload.uur_dansfeest ?? undefined,
-    speakers_aanwezig: safePayload.geluid_voorzien,
-    licht_aanwezig: safePayload.licht_voorzien,
-    dj_booth_aanwezig: safePayload.dj_booth_nodig,
-  })
   try {
     const res = await fetch(`${BASE}/${id}/contract-info`, {
       method: 'PUT',
@@ -278,6 +271,17 @@ export async function saveContractInfo(id: number, payload: Partial<BookingContr
       const serverMessage = data.error || (responseText && !responseText.trim().startsWith('<') ? responseText.trim().slice(0, 240) : '')
       return { success: false, error: serverMessage || 'Opslaan mislukt (HTTP ' + res.status + '). Controleer de serververbinding of probeer later opnieuw.' }
     }
+    saveLocalContractInfo(id, safePayload)
+    const completeNames=safePayload.event_type==='Trouw'&&safePayload.requires_partner_names&&completePartnerNames(safePayload)
+    const [partner1,partner2]=completeNames?fullPartnerNames(safePayload):['','']
+    updateLocalBooking(id, {
+      ...(completeNames?{naam_partner1:partner1,naam_partner2:partner2,naam_organisator:[partner1,partner2].join(' & '),portal_title:partnerPortalTitle(safePayload)}:{}),
+      aantal_gasten: safePayload.aantal_gasten ?? undefined,
+      uur_dansfeest: safePayload.uur_dansfeest ?? undefined,
+      speakers_aanwezig: safePayload.geluid_voorzien,
+      licht_aanwezig: safePayload.licht_voorzien,
+      dj_booth_aanwezig: safePayload.dj_booth_nodig,
+    })
     return { success: true }
   } catch (error) {
     return { success: false, error: error instanceof Error ? error.message : 'Geen verbinding met de server. Probeer opnieuw.' }

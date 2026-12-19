@@ -1,3 +1,4 @@
+import { needsPartnerNames, prefillPartnerNames } from '../../../shared/contractPartnerNames'
 import { rankVenueSuggestions } from '../../../shared/venueMatching'
 import { Booking } from '../types/booking'
 import { Venue, VenueBooking, VenueSuggestion } from '../types/venue'
@@ -197,6 +198,8 @@ export function deriveContractInfo(b: Booking): BookingContractInfo {
   return {
     booking_id: b.id,
     naam,
+    requires_partner_names: needsPartnerNames(b as unknown as Record<string,unknown>,null),
+    ...(needsPartnerNames(b as unknown as Record<string,unknown>,null)?prefillPartnerNames(b as unknown as Record<string,unknown>):{}),
     email: b.email || '',
     gsm: b.telefoon || '',
     klant_adres: b.adres_organisator || '',

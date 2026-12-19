@@ -7,6 +7,7 @@ import { getBooking, submitQuestionnaire, getBookingPDF, getContractInfo, getVen
 import { matchVenue, normalizeVenueText, venueQuestionnaireDefaults } from '../../../shared/venueMatching'
 import { resolveKnownVenue } from '../lib/venueLink'
 import { getContractGateState } from '../lib/contractGate'
+import { completePartnerNames, fullPartnerNames } from '../../../shared/contractPartnerNames'
 import { Booking } from '../types/booking'
 import { format, parseISO } from 'date-fns'
 import { nl } from 'date-fns/locale'
@@ -2214,6 +2215,7 @@ export function CustomerForm() {
       setBooking(data)
       setContractBlocked(false)
       let contractPatch: Partial<FormState> = {}
+      let confirmedNamePatch: Partial<FormState> = {}
       if (directMode) {
         const ci = await getContractInfo(data.id)
         const gate = getContractGateState(data, ci)
@@ -2249,6 +2251,10 @@ export function CustomerForm() {
           if (data.type_feest === 'Trouw' && ci.naam) {
             contractPatch.naam_partner1 = data.naam_partner1 || partner1 || ''
             contractPatch.naam_partner2 = data.naam_partner2 || partner2 || ''
+            if(ci.contract_ready && completePartnerNames(ci) && !data.status_vragenlijst){
+              const [full1,full2]=fullPartnerNames(ci)
+              confirmedNamePatch={naam_partner1:full1,naam_partner2:full2}
+            }
           } else {
             contractPatch.naam_organisator = ci.naam || data.naam_organisator
           }
@@ -2258,7 +2264,7 @@ export function CustomerForm() {
       // Restore existing answers first; known venue details only fill gaps.
       const saved = loadFromStorage(ref)
       const restored = !!saved && Object.keys(saved).length > 5
-      const initial: FormState = { ...data, ...contractPatch, ...(restored ? saved : {}) }
+      const initial: FormState = { ...data, ...contractPatch, ...(restored ? saved : {}), ...confirmedNamePatch }
       try {
         const venue = await resolveKnownVenue(initial)
         if (venue) {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Save } from 'lucide-react'
+import { completePartnerNames, fullPartnerNames, partnerNameKeys, normalizedPartnerNames } from '../../../../../shared/contractPartnerNames'
 import { BookingContractInfo } from '../types'
 import { saveContractInfo, suggestVenues } from '../../../lib/api'
 import { calculateBookingPricing } from '../../../lib/bookingPricing'
@@ -84,8 +85,10 @@ export function ContractInfoForm({
     })
   }
 
+  const structuredNames = form.event_type === 'Trouw' && !!form.requires_partner_names
+  const namesComplete = !structuredNames || completePartnerNames(form)
   const requiredComplete = !!(
-    form.naam?.trim() &&
+    (structuredNames ? namesComplete : form.naam?.trim()) &&
     form.email?.trim() &&
     form.gsm?.trim() &&
     form.klant_adres?.trim() &&
@@ -98,6 +101,11 @@ export function ContractInfoForm({
 
   const save = async (current = form) => {
     if (readOnly) return
+    if (current.event_type === 'Trouw' && current.requires_partner_names && !completePartnerNames(current)) {
+      setSaveError('Vul de voornaam en achternaam van beide partners in.')
+      setStatus('error')
+      return
+    }
     if (requireCompleteBeforeSave && !requiredComplete) {
       setSaveError('Vul eerst alle verplichte velden (*) in. Controleer vooral e-mailadres, klantadres en zaaladres.')
       setStatus('error')
@@ -124,6 +132,7 @@ export function ContractInfoForm({
     // afzonderlijke prijsupdate de succesvolle opslag niet achteraf doen mislukken.
     const payload = {
       ...current,
+      ...(current.event_type==='Trouw' && current.requires_partner_names ? {...normalizedPartnerNames(current),naam:fullPartnerNames(current).join(' & ')} : {}),
       basisprijs,
       extra_prijzen: pricingExtraPrices,
       contract_ready: 1,
@@ -133,7 +142,7 @@ export function ContractInfoForm({
       const res = await saveContractInfo(bookingId, payload)
       if (res.success) {
         setSaveError('')
-        onSaved?.({ ...current, basisprijs, extra_prijzen: pricingExtraPrices, afgesproken_prijs: totaalprijs })
+        onSaved?.({ ...current, ...payload, basisprijs, extra_prijzen: pricingExtraPrices, afgesproken_prijs: totaalprijs })
         setStatus('saved')
       } else {
         const message = res.error || 'De server heeft de opslag geweigerd.'
@@ -152,7 +161,7 @@ export function ContractInfoForm({
   useEffect(() => {
     if (readOnly || !enableAutosave) return
     if (!didMount.current) { didMount.current = true; return }
-    if (requireCompleteBeforeSave && !requiredComplete) return
+    if (!namesComplete || (requireCompleteBeforeSave && !requiredComplete)) return
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => save(form), 750)
     return () => { if (timer.current) clearTimeout(timer.current) }
@@ -224,11 +233,28 @@ export function ContractInfoForm({
 
       <section className="space-y-3">
         <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">Contact</p>
-        <div className="grid sm:grid-cols-3 gap-3">
-          <div><label className={label}>Naam *</label><input value={form.naam || ''} onChange={e => update('naam', e.target.value)} className={input} disabled={readOnly} /></div>
-          <div><label className={label}>Email *</label><input type="email" value={form.email || ''} onChange={e => update('email', e.target.value)} className={input} disabled={readOnly} /></div>
-          <div><label className={label}>GSM *</label><input type="tel" value={form.gsm || ''} onChange={e => update('gsm', e.target.value)} className={input} disabled={readOnly} /></div>
+        {structuredNames && <div className="space-y-3">
+          {([1,2] as const).map((partner,index)=><div key={partner} className="space-y-1">
+            <p className="text-sm font-semibold text-[#064C3D]">Partner {partner}{partner===1?' – hoofdcontact':''}</p>
+            <div className="grid sm:grid-cols-2 gap-3">
+              {partnerNameKeys.slice(index*2,index*2+2).map((key,i)=><label key={key} className={label}>{i===0?'Voornaam':'Achternaam'} *<input aria-label={`Partner ${partner} ${i===0?'voornaam':'achternaam'}`} required value={form[key] || ''} onChange={e=>update(key,e.target.value)} className={input} disabled={readOnly} autoComplete="off"/></label>)}
+            </div>
+          </div>)}
+        </div>}
+        {form.event_type==='Trouw'&&<p className="text-xs text-gray-600">{structuredNames?'Partner 1 is jullie hoofdcontact. Vul hieronder diens e-mailadres en gsm-nummer in.':'Vul hieronder de gegevens van jullie hoofdcontact in.'} De contractmails, factuur en automatische opvolging gaan standaard naar dit contact.</p>}
+        <div className={`grid ${structuredNames?'sm:grid-cols-2':'sm:grid-cols-3'} gap-3`}>
+          {!structuredNames && <div><label className={label}>Naam *</label><input value={form.naam || ''} onChange={e => update('naam', e.target.value)} className={input} disabled={readOnly} /></div>}
+          <div><label className={label}>{form.event_type==='Trouw'?'E-mail hoofdcontact *':'Email *'}</label><input type="email" value={form.email || ''} onChange={e => update('email', e.target.value)} className={input} disabled={readOnly} /></div>
+          <div><label className={label}>{form.event_type==='Trouw'?'Gsm hoofdcontact *':'GSM *'}</label><input type="tel" value={form.gsm || ''} onChange={e => update('gsm', e.target.value)} className={input} disabled={readOnly} /></div>
         </div>
+        {form.event_type==='Trouw' && <div className="rounded-xl border border-gray-200 bg-gray-50/50 p-3 space-y-2">
+          <p className="text-sm font-semibold text-[#064C3D]">{structuredNames?'Partner 2 – contactgegevens (optioneel)':'Tweede contactpersoon (optioneel)'}</p>
+          <p className="text-xs text-gray-600">Met deze gegevens kan DJ Kwinten beide contacten en de bijbehorende e-mails samenbrengen onder Communicatie in de app. Jullie kunnen deze velden gerust leeg laten; het hoofdcontact blijft het standaard aanspreekpunt.</p>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <label className={label}>Tweede e-mailadres<input type="email" value={form.second_email||''} onChange={e=>update('second_email',e.target.value)} className={input} disabled={readOnly}/></label>
+            <label className={label}>Tweede gsm-nummer<input type="tel" value={form.second_phone||''} onChange={e=>update('second_phone',e.target.value)} className={input} disabled={readOnly}/></label>
+          </div>
+        </div>}
         <div><label className={label}>Adres klant/opdrachtgever *</label><input value={form.klant_adres || ''} onChange={e => update('klant_adres', e.target.value)} className={input} disabled={readOnly} placeholder="Straat nr, postcode gemeente" /></div>
       </section>
 
@@ -306,7 +332,7 @@ export function ContractInfoForm({
         <div className="flex justify-end pt-1">
           <button
             onClick={() => save()}
-            disabled={status === 'saving' || (requireCompleteBeforeSave && !requiredComplete)}
+            disabled={status === 'saving' || !namesComplete || (requireCompleteBeforeSave && !requiredComplete)}
             title={requireCompleteBeforeSave && !requiredComplete ? 'Vul eerst alle verplichte velden in' : ''}
             className="flex items-center gap-2 bg-[#064C3D] hover:bg-[#043B30] disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors">
             <Save size={14} /> {saveLabel}

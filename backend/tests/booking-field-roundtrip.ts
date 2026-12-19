@@ -128,5 +128,52 @@ console.log(JSON.stringify({
   futureFieldRestored: restored.future_questionnaire_answer === questionnaireValues.future_questionnaire_answer,
 }))
 
+
+// Contract names: new wedding must provide separate names; old saved info stays unchanged.
+const weddingId=Number(source.prepare("INSERT INTO bookings(feest_datum,type_feest,naam_partner1,naam_partner2,naam_organisator,email,telefoon,adres_organisator,locatie_naam,locatie_adres) VALUES ('2032-09-10','Trouw','Alex','Sam','Alex & Sam','alex@example.com','0471234567','Teststraat 1','Testzaal','Testlaan 2')").run().lastInsertRowid)
+const readInfo=async(id:number)=>{
+  const response=await app.fetch(new Request('https://crm.test/api/bookings/'+id+'/contract-info'),sourceEnv)
+  assert(response.ok,'Contract Info ophalen mislukt')
+  return (await response.json() as {contract_info:Record<string,unknown>}).contract_info
+}
+const saveInfo=(id:number,body:Record<string,unknown>)=>app.fetch(new Request('https://crm.test/api/bookings/'+id+'/contract-info',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),sourceEnv)
+const newInfo=await readInfo(weddingId)
+assert(newInfo.requires_partner_names===true,'Nieuwe trouwcontracten moeten aparte namen vragen')
+assert(newInfo.partner1_voornaam==='Alex' && newInfo.partner2_voornaam==='Sam','Voornaam niet vooringevuld')
+const invalid=await saveInfo(weddingId,{...newInfo,contract_ready:1})
+assert(invalid.status===400,'Ontbrekende achternamen werden aanvaard')
+assert(!source.prepare('SELECT * FROM booking_contract_info WHERE booking_id=?').get(weddingId),'Ongeldige invoer werd opgeslagen')
+const completed={...newInfo,partner1_voornaam:'Alex Marie',partner1_achternaam:'Van den Berg',partner2_voornaam:'Sam',partner2_achternaam:"O’Connor",second_email:'sam@example.com',second_phone:'0479876543',contract_ready:1}
+const badContact=await saveInfo(weddingId,{...completed,second_email:'incorrect'})
+assert(badContact.status===400,'Ongeldig tweede e-mailadres werd aanvaard')
+const valid=await saveInfo(weddingId,completed)
+if(!valid.ok)throw Error('Volledige namen geweigerd: '+await valid.text())
+const savedInfo=await readInfo(weddingId)
+assert(savedInfo.naam==='Alex Marie Van den Berg & Sam O’Connor','Contractnaam niet correct samengesteld')
+assert(savedInfo.partner1_voornaam==='Alex Marie','Samengestelde voornaam ging verloren')
+assert(savedInfo.second_email==='sam@example.com'&&savedInfo.second_phone==='0479876543','Tweede contactgegevens niet teruggelezen')
+const savedBooking=source.prepare('SELECT portal_title,naam_organisator,naam_partner1,naam_partner2 FROM bookings WHERE id=?').get(weddingId) as Record<string,unknown>
+assert(savedBooking.portal_title==='Alex Marie & Sam','Klantenpagina toont niet beide voornamen')
+assert(savedBooking.naam_organisator===savedInfo.naam,'PDF-naam wijkt af')
+assert(savedBooking.naam_partner1==='Alex Marie Van den Berg'&&savedBooking.naam_partner2==='Sam O’Connor','Namen voor de vragenlijst zijn niet gesynchroniseerd')
+const comm=source.prepare('SELECT second_email,second_phone,auto_mail FROM booking_contacts WHERE booking_id=?').get(weddingId) as Record<string,unknown>
+assert(comm.second_email==='sam@example.com'&&comm.auto_mail==='primary','Communicatiegegevens of hoofdcontact onjuist')
+source.prepare("UPDATE booking_contacts SET auto_mail='both' WHERE booking_id=?").run(weddingId)
+const changedContact=await saveInfo(weddingId,{...completed,second_email:'sam.new@example.com'})
+assert(changedContact.ok,'Tweede e-mailadres aanpassen mislukt')
+const prefs=source.prepare('SELECT second_email,auto_mail FROM booking_contacts WHERE booking_id=?').get(weddingId) as Record<string,unknown>
+assert(prefs.second_email==='sam.new@example.com'&&prefs.auto_mail==='both','Bestaande communicatievoorkeur werd overschreven')
+const optionalId=Number(source.prepare("INSERT INTO bookings(feest_datum,type_feest) VALUES ('2032-12-01','Trouw')").run().lastInsertRowid)
+const optional=await saveInfo(optionalId,{...completed,second_email:'',second_phone:''})
+assert(optional.ok,'Tweede contactgegevens moeten optioneel blijven')
+const legacyId=Number(source.prepare("INSERT INTO bookings(feest_datum,type_feest,naam_organisator,status_vragenlijst,portal_title) VALUES ('2031-09-01','Trouw','Oud & Koppel',1,'Oud & Koppel')").run().lastInsertRowid)
+source.prepare("INSERT INTO booking_contract_info(booking_id,naam,event_type,contract_ready) VALUES (?,'Oud & Koppel','Trouw',1)").run(legacyId)
+const legacyBefore=source.prepare('SELECT * FROM booking_contract_info WHERE booking_id=?').get(legacyId)
+const legacy=await readInfo(legacyId)
+assert(legacy.requires_partner_names===false&&legacy.naam==='Oud & Koppel','Bestaand contract mag geen nieuwe namen eisen')
+assert(JSON.stringify(legacyBefore)===JSON.stringify(source.prepare('SELECT * FROM booking_contract_info WHERE booking_id=?').get(legacyId)),'Oude contractgegevens gewijzigd bij openen')
+const ordinaryId=Number(source.prepare("INSERT INTO bookings(feest_datum,type_feest,naam_organisator) VALUES ('2032-11-01','Verjaardag','Testpersoon')").run().lastInsertRowid)
+assert((await readInfo(ordinaryId)).requires_partner_names===false,'Andere feesten mogen geen partnernamen vereisen')
+console.log('Wedding contract names, legacy preservation, portal title and second contact OK.')
 source.close()
 target.close()
