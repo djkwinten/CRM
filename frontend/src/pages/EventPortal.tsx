@@ -1,3 +1,4 @@
+import { CustomerAppInstall } from '../components/CustomerAppInstall'
 import { partnerPortalTitle } from '../../../shared/contractPartnerNames'
 import { TipsSlideshow, type PublicTip } from '../features/party-tips/TipsSlideshow'
 import { useEffect, useState } from 'react'
@@ -190,6 +191,8 @@ export function EventPortal() {
           <h2 className="font-bold text-gray-900 flex items-center gap-2"><CheckCircle2 size={18} className="text-green-600" /> Welkom</h2>
           <p className="text-sm text-gray-500 mt-2">Hier verzamelen we alle info voor jullie feest. Gebruik de knoppen hieronder om snel naar het juiste onderdeel te gaan.</p>
         </div>
+
+        {slug && <CustomerAppInstall key={slug} slug={slug} canInvite={customerTabsUnlocked && !showFirstContractPopup} />}
 
         <div className="grid grid-cols-2 gap-3">
           <button onClick={() => setActiveSection(activeSection === 'contract' ? null : 'contract')} className="text-left bg-white rounded-2xl p-4 shadow-sm border border-transparent hover:border-[#064C3D] transition-colors">

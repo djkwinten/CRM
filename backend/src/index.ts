@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { customerAppManifest } from '../../shared/customerApp'
 import { cors } from 'hono/cors'
 import { logger } from 'hono/logger'
 import { bookingsRoutes } from './routes/bookings'
@@ -44,6 +45,16 @@ app.use('*', cors({
 
 // Health check
 app.get('/health', (c) => c.json({ status: 'ok', timestamp: Date.now() }))
+
+// The manifest contains only the existing event URL, not contract or customer data.
+app.get('/api/customer-app/:slug/manifest.webmanifest', (c) => {
+  const manifest = customerAppManifest(c.req.param('slug'))
+  if (!manifest) return c.json({ error: 'Invalid event link' }, 404)
+  return c.body(JSON.stringify(manifest), 200, {
+    'Content-Type': 'application/manifest+json; charset=utf-8',
+    'Cache-Control': 'private, no-store',
+  })
+})
 
 // Routes - bookings are public for questionnaire access
 app.route('/api/bookings', bookingsRoutes)

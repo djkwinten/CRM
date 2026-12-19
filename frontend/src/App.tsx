@@ -1,4 +1,6 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { useEffect } from 'react'
+import { configureCustomerApp } from './lib/customerApp'
 import { Dashboard } from './pages/Dashboard'
 import { BookingDetail } from './pages/BookingDetail'
 import { GigSheet } from './pages/GigSheet'
@@ -12,6 +14,8 @@ import { PartyTips } from './pages/PartyTips'
 import { EventPortal } from './pages/EventPortal'
 
 function AppRoutes() {
+  const { pathname } = useLocation()
+  useEffect(() => { configureCustomerApp() }, [pathname])
   return (
     <Routes>
       <Route path="/event/:slug" element={<EventPortal />} />
