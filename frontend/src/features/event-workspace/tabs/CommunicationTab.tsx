@@ -3,6 +3,7 @@ import { Mail, MessageSquare } from 'lucide-react'
 import { ContactSettings, whatsappUrl, groupUrl } from '../components/ExtraContacts'
 import { adminRequest } from '../../admin/AdminSession'
 import { Booking } from '../../../types/booking'
+import { mailNoticeTargets, mailNoticeText, mailNoticeUrl, type NoticeTarget } from '../../../lib/whatsappMailNotice'
 import { EmailTemplate, BookingFile, getEmailTemplates, previewTemplate, getBookingFiles } from '../../../lib/api'
 import { templateCategory, templateCategories, templateVariables } from '../../../../../shared/emailTemplates'
 
@@ -52,6 +53,8 @@ function CommunicationContent({ booking }: { booking: Booking }) {
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [whatsappNotice, setWhatsappNotice] = useState<{url:string;label:string}|null>(null)
+  const [whatsappTarget, setWhatsappTarget] = useState<NoticeTarget['id']|''>('')
   const [expanded, setExpanded] = useState<string | null>(null)
   const [composer, setComposer] = useState(false)
   const [reply, setReply] = useState<Message | null>(null)
@@ -89,6 +92,8 @@ function CommunicationContent({ booking }: { booking: Booking }) {
   const whatsapp = whatsappUrl(booking.telefoon || '')
   const whatsapp2 = settings && whatsappUrl(settings.second_phone)
   const group = settings && groupUrl(settings.whatsapp_group)
+  const noticeTargets = mailNoticeTargets(booking,settings,whatsapp,whatsapp2,recipients)
+  const noticeTarget = noticeTargets.find(t=>t.id===whatsappTarget)||noticeTargets[0]
   useEffect(() => {
     if (!unlocked) { setSettings(null); return }
     let active = true
@@ -118,7 +123,7 @@ function CommunicationContent({ booking }: { booking: Booking }) {
   }
   function clearMail() {
     setUnlocked(false); setMessages([]); setContact(''); setContacts([]); setRecipients([]); setSettings(null); setNextPage(null); setExpanded(null)
-    setComposer(false); setBody(''); setSubject(''); setReply(null); setNotice(''); setTemplateKey(''); setMissing([]); setAttachments([]); setTemplateBusy(false); previewVersion.current++
+    setComposer(false); setBody(''); setSubject(''); setReply(null); setNotice(''); setWhatsappNotice(null); setWhatsappTarget(''); setTemplateKey(''); setMissing([]); setAttachments([]); setTemplateBusy(false); previewVersion.current++
   }
 
   async function checkSession(loadMessages = true) {
@@ -173,24 +178,39 @@ function CommunicationContent({ booking }: { booking: Booking }) {
   }
 
   function compose(message: Message | null) {
-    setReply(message); setTemplateKey(''); setMissing([]); setAttachments([]); setTemplateBusy(false); previewVersion.current++
+    setReply(message); setWhatsappTarget(''); setWhatsappNotice(null); setTemplateKey(''); setMissing([]); setAttachments([]); setTemplateBusy(false); previewVersion.current++
     const matching = message ? contacts.filter(email => Array.from((message.sent ? message.to : message.from).toLowerCase().matchAll(/[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}/g), m=>m[0]).includes(email)) : []
     setRecipients(matching.length ? matching : settings?.auto_mail === 'both' ? contacts : settings?.auto_mail === 'secondary' && contacts[1] ? [contacts[1]] : [contacts[0] || contact].filter(Boolean))
     setSubject(message ? 'Re: ' + message.subject.replace(/^(Re:\s*)+/i, '') : '')
     setBody(''); setError(''); setNotice(''); setComposer(true)
   }
 
-  async function send() {
+  async function send(withWhatsApp = false) {
     if (!unlocked || sending || !body.trim() || !subject.trim() || !recipients.length) return
     if (templateBusy) return
     if (/{{\s*\w+\s*}}/.test(subject+' '+body)) {setError('Vul de resterende templatevelden in vóór verzending.');return}
-    if (!window.confirm('E-mail versturen naar ' + recipients.join(', ') + '?' + (missing.length ? '\nControleer of je de ontbrekende boekingsgegevens hebt aangevuld.' : ''))) return
-    setSending(true); setError(''); setNotice('')
+    if (withWhatsApp && !noticeTarget) {setError('Geen geldig WhatsApp-nummer beschikbaar voor deze boeking.');return}
+    const followup = withWhatsApp && noticeTarget ? {url:mailNoticeUrl(noticeTarget,mailNoticeText(booking,settings,noticeTarget,recipients)),label:noticeTarget.label} : null
+    if (!window.confirm('E-mail versturen naar ' + recipients.join(', ') + '?' + (followup ? '\nDaarna wordt WhatsApp geopend voor '+followup.label+'.' : '') + (missing.length ? '\nControleer of je de ontbrekende boekingsgegevens hebt aangevuld.' : ''))) return
+    // Reserve a tab in the click handler to avoid popup blockers; navigate it only after Gmail confirms.
+    let popup: Window|null = null
+    if(followup) {
+      try {
+        popup=window.open('about:blank','_blank')
+        if(popup){popup.opener=null;popup.document.title='E-mail verzenden…';popup.document.body.textContent='Even wachten: de e-mail wordt verzonden.'}
+      } catch {popup=null}
+    }
+    setSending(true); setError(''); setNotice(''); setWhatsappNotice(null)
     try {
       const sent = await request<{warning?:string}>(booking.id + '/send', { method: 'POST', body: JSON.stringify({ contact: recipients.join(', '), subject, body, replyId: reply?.id, attachments, templateKey }) })
       setComposer(false); setBody(''); setReply(null); setNotice(sent.warning || 'E-mail verzonden via Gmail.')
+      if(followup) {
+        setWhatsappNotice(followup)
+        try {if(popup&&!popup.closed)popup.location.replace(followup.url)} catch {/* The CRM retains a direct fallback link. */}
+      }
       await load()
     } catch (e) {
+      try {popup?.close()} catch {}
       setError((e instanceof Error ? e.message : 'Verzending mislukt.') + ' Controleer zo nodig eerst je Gmail-map Verzonden.')
       if (e instanceof CommunicationError && e.status === 401) { clearMail(); await checkSession(false) }
     } finally { setSending(false) }
@@ -236,10 +256,11 @@ function CommunicationContent({ booking }: { booking: Booking }) {
         {error && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         {notice && <p role="status" className="mt-3 rounded-xl bg-green-50 p-3 text-sm text-green-700">{notice}</p>}
         {unlocked && <>
+          {whatsappNotice&&<div className="mt-3 rounded-xl bg-green-50 p-3 text-sm text-green-800 flex flex-wrap items-center gap-2"><span>Mail verzonden. Verstuur het voorbereide bericht zelf in WhatsApp.</span><a className="font-semibold underline" href={whatsappNotice.url} target="_blank" rel="noopener noreferrer">Open WhatsApp · {whatsappNotice.label}</a><button type="button" className="ml-auto text-xs underline" onClick={()=>setWhatsappNotice(null)}>Sluiten</button></div>}
           <p className="mt-2 text-xs text-gray-500">Ontvangen en verzonden via Gmail · {contacts.join(', ')}</p>
           {composer && <form onSubmit={e => { e.preventDefault(); void send() }} className="mt-4 space-y-3 rounded-2xl border border-[#D4B97D]/40 bg-[#F8F5EC]/50 p-4">
             <h4 className="font-semibold text-gray-900">{reply ? 'E-mail beantwoorden' : 'Nieuwe e-mail'}</h4>
-            <fieldset className="space-y-1"><legend className="text-xs font-semibold text-gray-600">Aan</legend>{contacts.map(email=><label key={email} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={recipients.includes(email)} onChange={e=>setRecipients(list=>e.target.checked?[...new Set([...list,email])]:list.filter(v=>v!==email))}/>{email}</label>)}</fieldset>
+            <fieldset className="space-y-1"><legend className="text-xs font-semibold text-gray-600">Aan</legend>{contacts.map(email=><label key={email} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={recipients.includes(email)} onChange={e=>{setWhatsappTarget('');setRecipients(list=>e.target.checked?[...new Set([...list,email])]:list.filter(v=>v!==email))}}/>{email}</label>)}</fieldset>
             {!reply&&<label className="block text-xs font-semibold text-gray-700">E-mailtemplate<select className={field+' mt-1'} value={templateKey} disabled={templateBusy||sending} onChange={e=>void applyTemplate(e.target.value)}><option value="">Geen template</option>{[...templateCategories].sort((a,b)=>{const recommended=booking.is_aanvraag||booking.is_afgewezen?'Aanvragen':new Date(booking.feest_datum)<new Date()?'Na het feest':!booking.status_voorschot?'Bevestiging & contract':'Voorbereiding';return Number(b===recommended)-Number(a===recommended)}).map(category=>{const list=templates.filter(t=>templateCategory(t.key,t.category)===category);return list.length>0&&<optgroup key={category} label={category}>{list.map(t=><option key={t.key} value={t.key}>{t.name}</option>)}</optgroup>})}</select></label>}
             {templateBusy&&<p className="text-sm text-gray-500">Boekingsgegevens invullen…</p>}
             {missing.length>0&&<p className="text-xs text-amber-800">Controleer ontbrekende gegevens: {missing.map(v=>templateVariables[v as keyof typeof templateVariables]||v).join(', ')}.</p>}
@@ -249,7 +270,13 @@ function CommunicationContent({ booking }: { booking: Booking }) {
               {[...(booking.has_contract_pdf?[{id:'contract',name:'Overeenkomst.pdf'}]:[]),...(booking.has_billit_factuur_pdf?[{id:'factuur',name:booking.billit_factuur_naam||'Voorschotfactuur.pdf'}]:[]),...files.map(f=>({id:'file:'+f.id,name:f.name}))].map(f=><label key={f.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={attachments.includes(f.id)} disabled={sending} onChange={e=>setAttachments(list=>e.target.checked?[...list,f.id]:list.filter(id=>id!==f.id))}/>{f.name}</label>)}
               <p className="text-xs text-gray-500">Maximaal 10 bijlagen, samen ongeveer 7,5 MB.</p>
             </fieldset>
-            <div className="flex flex-wrap gap-2"><button className={primary} disabled={sending || templateBusy || !body.trim() || !subject.trim() || !recipients.length}>{sending ? 'Versturen…' : 'Versturen'}</button><button type="button" className={secondary} disabled={sending} onClick={() => setComposer(false)}>Annuleren</button></div>
+            {noticeTargets.length>1&&<label className="block text-xs font-semibold text-gray-700">WhatsApp-ontvanger<select className={field+' mt-1'} value={noticeTarget?.id||''} disabled={sending} onChange={e=>setWhatsappTarget(e.target.value as NoticeTarget['id'])}>{noticeTargets.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>}
+            {settings?.preferred_channel==='group'&&noticeTarget&&<p className="text-xs text-gray-500">Een groepslink ondersteunt geen vooraf ingevuld bericht. De WhatsApp-melding opent daarom het individuele gesprek met {noticeTarget.label}.</p>}
+            <div className="flex flex-wrap gap-2"><button className={primary} disabled={sending || templateBusy || !body.trim() || !subject.trim() || !recipients.length}>{sending ? 'Versturen…' : 'Verstuur e-mail'}</button>
+              <button type="button" className="rounded-xl bg-[#187A42] text-white px-4 py-2 text-sm font-semibold disabled:opacity-50 flex items-center gap-2" disabled={sending||templateBusy||!body.trim()||!subject.trim()||!recipients.length||!noticeTarget} onClick={()=>{if(subject.trim().length<=250&&body.trim().length<=30000)void send(true)}}><MessageSquare size={16}/> Verstuur e-mail + WhatsApp</button>
+              <button type="button" className={secondary} disabled={sending} onClick={() => setComposer(false)}>Annuleren</button>
+            </div>
+            {!noticeTarget&&<p className="text-xs text-gray-500">Voeg een geldig gsm-nummer toe om ook een WhatsApp-melding te sturen.</p>}
           </form>}
           {busy && <p role="status" className="mt-4 text-sm text-gray-500">E-mails ophalen…</p>}
           {!busy && !messages.length && <p className="mt-4 text-sm text-gray-500">Geen Gmail-berichten gevonden voor dit e-mailadres.</p>}
