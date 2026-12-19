@@ -5,7 +5,7 @@ import { starterImagePath, weddingStarterTips } from '../../../shared/weddingTip
 
 type Bindings = CommunicationBindings & {STORAGE?:R2Bucket}
 export type PartyTip = {id:string;title:string;body:string;image:string;eventType:string;formula:string;published:boolean;shareMessage?:string}
-export type TipsConfig = {enabled:boolean;tips:PartyTip[];revision:number}
+export type TipsConfig = {enabled:boolean;tips:PartyTip[];revision:number;starterVersion?:number}
 const empty:TipsConfig={enabled:false,tips:[],revision:0}
 const imagePattern=/^[a-f0-9-]{36}$/
 export const TIP_MEDIA_PREFIX='party-tip-media/'
@@ -14,8 +14,17 @@ async function read(env:Bindings):Promise<TipsConfig> {
   if(!env.DB)return empty
   await execute(env,'CREATE TABLE IF NOT EXISTS party_tips_config (id INTEGER PRIMARY KEY, config TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 0)')
   const row=await queryOne<{config:string;revision:number}>(env,'SELECT config,revision FROM party_tips_config WHERE id=1')
-  if(!row)return {enabled:true,tips:weddingStarterTips(),revision:0}
-  return {...JSON.parse(row.config),revision:row.revision}
+  if(!row)return {enabled:true,tips:weddingStarterTips(),revision:0,starterVersion:1}
+  const config={...JSON.parse(row.config),revision:row.revision} as TipsConfig
+  // Upgrade existing starter collections once, without changing their saved tips or settings.
+  // Persist the version on the next admin save so a deliberately removed new tip stays removed.
+  if(config.starterVersion!==1){
+    const [seating,...previous]=weddingStarterTips()
+    const previousIds=new Set(previous.map(t=>t.id))
+    if(config.tips.length<100&&config.tips.some(t=>previousIds.has(t.id))&&!config.tips.some(t=>t.id===seating.id))config.tips=[seating,...config.tips]
+    config.starterVersion=1
+  }
+  return config
 }
 export function validateTips(value:unknown):TipsConfig {
   const data=value as TipsConfig
@@ -30,7 +39,7 @@ export function validateTips(value:unknown):TipsConfig {
     ids.add(t.id)
     return {id:t.id,title:t.title.trim(),body:t.body.trim(),image:t.image,eventType:t.eventType.trim(),formula:t.formula,published:t.published,...(t.shareMessage?.trim()?{shareMessage:t.shareMessage.trim()}: {})}
   })
-  return {enabled:data.enabled,revision:data.revision,tips}
+  return {enabled:data.enabled,revision:data.revision,tips,starterVersion:1}
 }
 export function visibleTips(config:TipsConfig,eventType:string,formula:string) {
   return config.enabled?config.tips.filter(t=>t.published&&(!t.eventType||t.eventType===eventType)&&(!t.formula||t.formula===formula)).map(({id,title,body,image,shareMessage})=>({id,title,body,image,...(shareMessage?{shareMessage}:{})})):[]

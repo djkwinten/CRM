@@ -124,6 +124,11 @@ const rows = [
     "Geniet en laat de controle los",
     "Jullie hebben maandenlang alles voorbereid. Vertrouw op de mensen die jullie gekozen hebben om deze dag te verzorgen. Het hoeft niet allemaal perfect te verlopen om perfect te zijn.",
     5123325
+  ],
+  [
+    "Iedereen vlot aan tafel!",
+    "Voorzie een duidelijk tafelplan met tafelnummers of leuke tafelnamen, bijvoorbeeld jullie favoriete artiesten, vakantiebestemmingen of liedjes. Plaats het tafelplan op een goed zichtbare plek en zorg ook voor een duidelijke aanduiding op de tafels zelf. Zo vinden jullie gasten zelfstandig hun tafel en hoeft het zaalpersoneel niet iedereen één voor één af te roepen. Dat bespaart heel wat kostbare tijd en zorgt voor een vlotte start van het diner.",
+    8854154
   ]
 ] as const
 const stableId = (n: number) => '7ed00000-0000-4000-8000-' + String(n).padStart(12, '0')
@@ -131,8 +136,10 @@ const images = new Map(rows.map((row, i) => [stableId(1000+i+1), '/wedding-tips/
 export const starterImagePath = (id: string): string | undefined => images.get(id)
 export const surpriseMessage = "Lieve vrienden en familie ❤️\n\nPlannen jullie een leuke verrassing voor ons trouwfeest? Een speech, filmpje, spelletje of optreden? Superleuk!\n\nOm alles vlot te laten verlopen, vragen we jullie om dit ruim op voorhand af te stemmen met onze feestzaal, catering en DJ.\n\nZo kunnen zij rekening houden met de timing, het nodige technische materiaal voorzien en alles vooraf testen.\n\nNeem hiervoor contact op met onze vertrouwenspersoon:\n\n👤 Naam: …\n📞 Telefoonnummer: …\n\nEn verklap ons vooral niets! 🤫\n\nAlvast bedankt om er samen met ons een onvergetelijk feest van te maken!"
 export function weddingStarterTips() {
-  return rows.map(([title, body], i) => ({
+  // Keep the original stable IDs and image mappings for already saved tips.
+  const tips = rows.map(([title, body], i) => ({
     id: stableId(i+1), title, body, image: stableId(1000+i+1), eventType: 'Trouw', formula: '', published: true,
     ...(i===20 ? {shareMessage:surpriseMessage} : {}),
   }))
+  return [tips[25], ...tips.slice(0,25)]
 }
