@@ -1,9 +1,9 @@
 # Wedding tips — foto's
 
-De 26 bijgevoegde sfeerfoto's komen van Pexels en zijn lokale bestanden zodat klanten geen externe fotodienst hoeven te laden. De afgebeelde personen en DJ's zijn illustratief; ze stellen geen klanten of werk van DJ Kwinten voor. Gebruik: [Pexels-licentie](https://www.pexels.com/license/). Eigen foto's kunnen via Feesttips beheren per tip worden geüpload.
+De 25 Pexels-sfeerfoto's en één gegenereerd sfeerbeeld zijn lokale bestanden zodat klanten geen externe fotodienst hoeven te laden. De afgebeelde personen en DJ's zijn illustratief; ze stellen geen klanten of werk van DJ Kwinten voor. Gebruik: [Pexels-licentie](https://www.pexels.com/license/). Eigen foto's kunnen via Feesttips beheren per tip worden geüpload.
 
 1. Kies een vertrouwenspersoon — [Pexels-foto 28861516](https://www.pexels.com/photo/28861516/)
-2. Verrassingen? Graag, maar overleg vooraf! — [Pexels-foto 11277389](https://www.pexels.com/photo/11277389/)
+2. Verrassingen? Graag, maar overleg vooraf! — Gegenereerd sfeerbeeld van een bruidspaar dat naar een verrassingsvideo kijkt (surprise-projector.jpg)
 3. Spreek de speeches vooraf af — [Pexels-foto 27743361](https://www.pexels.com/photo/27743361/)
 4. Geef jullie muzikale voorkeuren door — [Pexels-foto 16580465](https://www.pexels.com/photo/16580465/)
 5. Een slimme tafelindeling — [Pexels-foto 37302293](https://www.pexels.com/photo/37302293/)

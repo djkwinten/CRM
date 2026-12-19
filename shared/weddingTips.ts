@@ -103,7 +103,7 @@ const rows = [
   [
     "Verrassingen? Graag, maar overleg vooraf!",
     "Vraag vrienden en familie om verrassingen zoals filmpjes, speeches, spelletjes en optredens vooraf af te stemmen met de zaal, catering en DJ. Zo kunnen we de timing bespreken, het juiste technische materiaal (microfoon, geluidsversterking, laptop of beamer) voorzien en alles vooraf testen.\n\nEen verrassing mag een verrassing zijn voor het bruidspaar, maar liefst niet voor de DJ!",
-    11277389
+    "surprise-projector"
   ],
   [
     "Kies een vertrouwenspersoon",
