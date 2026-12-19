@@ -20,7 +20,7 @@ const req = (path:string,method='GET',body?:unknown)=>templatesRoutes.request('h
 db.prepare("INSERT INTO email_templates (key,name,subject,body) VALUES (?,?,?,?)").run('aanvraag_followup','Eigen follow-up','Eigen onderwerp','Eigen inhoud')
 db.prepare("INSERT INTO email_templates (key,name,subject,body) VALUES (?,?,?,?)").run('custom_existing','Eigen template','Eigen onderwerp','Eigen inhoud')
 const list=await (await req('/')).json() as {templates:EmailTemplate[]}
-assert.equal(list.templates.length,9)
+assert.equal(list.templates.length,10)
 assert.equal(list.templates.find(t=>t.key==='aanvraag_followup')?.body,'Eigen inhoud')
 assert.equal(list.templates.find(t=>t.key==='custom_existing')?.body,'Eigen inhoud')
 for (const [key,name,subject,greeting] of [
@@ -39,18 +39,31 @@ for (const [key,name,subject,greeting] of [
   for (const phrase of ['€700','€75','€100','14 dagen','direct afgedrukte foto','voordelige combinatieprijs','Persoonlijke ondersteuning','www.djkwinten.be']) assert.ok(rendered.body.includes(phrase))
   assert.deepEqual(rendered.missing,[])
 }
-assert.equal(((await (await req('/')).json()) as {templates:EmailTemplate[]}).templates.length,9)
+const wedding=list.templates.find(t=>t.key==='trouwfeest_jullie')
+assert.ok(wedding)
+assert.equal(wedding.name,'Trouwfeest – JULLIE')
+assert.equal(templateCategory(wedding.key,wedding.category),'Aanvragen')
+const weddingResponse=await req('/trouwfeest_jullie/preview/1','POST',{})
+assert.equal(weddingResponse.status,200)
+const weddingPreview=await weddingResponse.json() as {subject:string;body:string;missing:string[]}
+assert.equal(weddingPreview.subject,'DJ voor jullie trouwfeest')
+assert.ok(weddingPreview.body.startsWith('Beste Laura & Dieter,'))
+assert.ok(weddingPreview.body.includes('Goed nieuws: ik ben nog beschikbaar op jullie trouwdag, zaterdag 12 juni 2027!'))
+for (const phrase of ['€850','€950','€1.200','€100','14 dagen','direct afgedrukte foto','voordelige combinatieprijs','Persoonlijke ondersteuning','50 km']) assert.ok(weddingPreview.body.includes(phrase))
+assert.doesNotMatch(weddingPreview.body,/karaoke/i)
+assert.deepEqual(weddingPreview.missing,[])
+assert.equal(((await (await req('/')).json()) as {templates:EmailTemplate[]}).templates.length,10)
 // Simulate the legacy R2 storage with custom IDs that would collide with new defaults.
-const saved=defaultTemplates().filter(t=>!t.key.startsWith('dansfeest_'))
+const saved=defaultTemplates().filter(t=>t.key!=='trouwfeest_jullie')
 saved[0].body='Aangepaste inhoud'
-saved.push({...saved[0],id:7,key:'custom_r2',name:'Eigen template'})
+saved.push({...saved[0],id:9,key:'custom_r2',name:'Eigen template'})
 let r2Data=JSON.stringify({templates:saved})
 const cloudEnv={STORAGE:{async get(){return {json:async()=>JSON.parse(r2Data)}},async put(_key:string,body:string){r2Data=body}} as unknown as R2Bucket}
 const migrated=await readCloudTemplates(cloudEnv)
-assert.equal(migrated.length,9)
-assert.equal(new Set(migrated.map(t=>t.id)).size,9)
+assert.equal(migrated.length,10)
+assert.equal(new Set(migrated.map(t=>t.id)).size,10)
 assert.equal(migrated.find(t=>t.key===saved[0].key)?.body,'Aangepaste inhoud')
-assert.equal(migrated.find(t=>t.key==='custom_r2')?.id,7)
+assert.equal(migrated.find(t=>t.key==='custom_r2')?.id,9)
 assert.deepEqual(await readCloudTemplates(cloudEnv),migrated)
 const draft={name:'Test',category:'Aanvragen',subject:'Dag {{naam}}',body:'{{klantenpagina_link}} {{formule}} {{totaalprijs}} {{restbedrag}} {{onbekend}}'}
 let res=await req('/','POST',draft)
