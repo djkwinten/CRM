@@ -208,6 +208,7 @@ const CONSOLIDATION_TABLES: TableDefinition[] = [
         name TEXT NOT NULL,
         subject TEXT NOT NULL,
         body TEXT NOT NULL,
+        category TEXT,
         created_at TEXT DEFAULT CURRENT_TIMESTAMP,
         updated_at TEXT DEFAULT CURRENT_TIMESTAMP
       )
@@ -216,6 +217,7 @@ const CONSOLIDATION_TABLES: TableDefinition[] = [
       { name: 'name', definition: 'TEXT' },
       { name: 'subject', definition: 'TEXT' },
       { name: 'body', definition: 'TEXT' },
+      { name: 'category', definition: 'TEXT' },
       { name: 'created_at', definition: 'TEXT' },
       { name: 'updated_at', definition: 'TEXT' },
     ],

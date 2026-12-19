@@ -13,3 +13,7 @@ Gmail wordt per boeking rechtstreeks opgehaald wanneer de beheerder Communicatie
 Controleer bij ingebruikname: onjuiste wachtwoorden, ontbreken van secrets, een boeking met bekende ontvangen en verzonden berichten, paginering, een testbericht naar een eigen testcontact en een antwoord in dezelfde Gmail-thread. Deel nooit tokens in screenshots. Controleer ook dat de oorspronkelijke intake nog werkt.
 
 De bestaande CRM-routes zijn niet door deze wijziging algemeen beveiligd. Dit wachtwoord beschermt uitsluitend de nieuwe Gmail-API. Voor volledige CRM-beveiliging moet de admin- en klanttoegang apart worden ontworpen.
+
+## Templates en bijlagen
+Onder Templates kun je eigen templates maken, categoriseren, dupliceren en verwijderen; de zes standaardtemplates kunnen worden aangepast maar blijven aanwezig voor de snelknoppen. In Communicatie > Nieuwe e-mail kun je een template kiezen en de ingevulde tekst controleren. Ontbrekende gegevens worden gemeld. De bestaande Gmail-ontgrendeling blijft vereist.
+Bijlagen kunnen worden gekozen uit de overeenkomst, voorschotfactuur en zichtbare bestanden van dezelfde boeking (maximaal tien, samen circa 7,5 MB). Gmail-verzending gebruikt de bestaande OAuth-koppeling. Vragenlijstfoto's in R2 en het downloaden van Gmail-bijlagen zijn niet inbegrepen. De templates zelf gebruiken de bestaande CRM-API-toegang; algemene CRM-authenticatie is niet gewijzigd.

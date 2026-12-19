@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
+import { recordTemplateSent } from './templates'
 import { contactEmails, readContacts } from '../lib/bookingContacts'
-import { buildMail, gmailQuery, header, isSent, matchesContact, messageText, normalizeEmail, passwordMatches, type GmailMessage } from '../lib/gmailCommunication'
+import { buildMail, gmailQuery, header, isSent, matchesContact, messageText, normalizeEmail, passwordMatches, type GmailMessage, type MailAttachment } from '../lib/gmailCommunication'
 
 import { communicationSessionRoutes, hasCommunicationSession, type CommunicationBindings as Bindings } from '../lib/communicationSession'
 
@@ -106,13 +107,44 @@ communicationRoutes.get('/:id/messages', async c => {
   }
 })
 
+// Only resolve attachments from the booking on the server; never accept arbitrary file contents/IDs from other bookings.
+async function bookingAttachments(env: Bindings, bookingId: string, value: unknown): Promise<MailAttachment[]> {
+  if (value === undefined) return []
+  if (!Array.isArray(value) || value.length > 10 || value.some(v=>typeof v!=='string') || !env.DB) throw new MailError('Ongeldige bijlagen.',400)
+  const files:MailAttachment[] = []
+  let total = 0
+  for (const key of new Set<string>(value)) {
+    let file: {name:string;type:string;base64:string}|null
+    if (key === 'contract' || key === 'factuur') {
+      const col = key === 'contract' ? 'contract_pdf' : 'billit_factuur_pdf'
+      const name = key === 'contract' ? "'Overeenkomst.pdf'" : "COALESCE(NULLIF(billit_factuur_naam,''),'Voorschotfactuur.pdf')"
+      file = await env.DB.prepare('SELECT '+name+" AS name, 'application/pdf' AS type, "+col+' AS base64 FROM bookings WHERE id=?').bind(bookingId).first<MailAttachment>()
+    } else if (/^file:\d+$/.test(key)) {
+      file = await env.DB.prepare("SELECT name, COALESCE(type,'application/octet-stream') AS type, data_base64 AS base64 FROM booking_files WHERE id=? AND booking_id=? AND visible_to_customer=1").bind(Number(key.slice(5)),bookingId).first<MailAttachment>()
+    } else throw new MailError('Ongeldige bijlage.',400)
+    if (!file?.base64) throw new MailError('Bijlage niet gevonden in deze boeking.',400)
+    const base64 = file.base64.replace(/^data:[^,]*;base64,/,'').replace(/\s/g,'')
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64) || base64.length%4!==0) throw new MailError('Bijlage bevat geen geldig bestand.',400)
+    total += base64.length
+    if (total > 10*1024*1024) throw new MailError('De bijlagen zijn samen te groot (maximaal ongeveer 7,5 MB).',400)
+    files.push({...file,base64})
+  }
+  return files
+}
+
 communicationRoutes.post('/:id/send', async c => {
   try {
     const contacts = await bookingContact(c.env, c.req.param('id'))
-    const body = await c.req.json().catch(() => null) as { body?: unknown; subject?: unknown; replyId?: unknown; contact?: unknown } | null
+    const body = await c.req.json().catch(() => null) as { body?: unknown; subject?: unknown; replyId?: unknown; contact?: unknown; attachments?: unknown; templateKey?: unknown } | null
     const targets = typeof body?.contact === 'string' ? [...new Set(body.contact.split(',').map(v => v.trim()))] : []
     if (!body || !targets.length || targets.some(v => !contacts.includes(v))) throw new MailError('Het e-mailadres is gewijzigd. Vernieuw eerst de communicatie.', 400)
     if (typeof body.body !== 'string' || !body.body.trim() || body.body.length > 30000) throw new MailError('Vul een bericht in (maximaal 30.000 tekens).', 400)
+    const key = typeof body.templateKey === 'string' && !body.replyId ? body.templateKey : ''
+    if (key === 'voorschot_reminder') {
+      const row = await c.env.DB?.prepare("SELECT status_voorschot, CASE WHEN contract_pdf IS NOT NULL AND contract_pdf != '' THEN 1 ELSE 0 END AS contract_ready, CASE WHEN billit_factuur_pdf IS NOT NULL AND billit_factuur_pdf != '' THEN 1 ELSE 0 END AS invoice_ready FROM bookings WHERE id=?").bind(c.req.param('id')).first<{status_voorschot:number;contract_ready:number;invoice_ready:number}>()
+      if (!row || row.status_voorschot || !row.contract_ready || !row.invoice_ready) throw new MailError('Controleer of het voorschot nog openstaat en beide documenten op de klantenpagina staan.',400)
+    }
+    const attachments = await bookingAttachments(c.env,c.req.param('id'),body.attachments)
     const { token, account } = await getAccess(c.env)
     let original: GmailMessage | undefined
     let subject = typeof body.subject === 'string' ? body.subject.trim() : ''
@@ -123,10 +155,12 @@ communicationRoutes.post('/:id/send', async c => {
       subject = 'Re: ' + subject
     }
     if (!subject.trim() || subject.length > 250 || /[\r\n]/.test(subject)) throw new MailError('Vul een geldig onderwerp in (maximaal 250 tekens).', 400)
-    const payload = buildMail(account, targets.join(', '), subject, body.body.trim(), original)
+    const payload = buildMail(account, targets.join(', '), subject, body.body.trim(), original, attachments)
     const result = await gmail<{ id?: string }>(token, '/messages/send', { method: 'POST', body: JSON.stringify(payload) })
     if (!result.id) throw new MailError('Gmail heeft geen bevestiging van verzending teruggestuurd. Controleer Verzonden voordat je opnieuw verstuurt.')
-    return c.json({ success: true, id: result.id })
+    let warning: string | undefined
+    if (key) { try { await recordTemplateSent(c.env,key,Number(c.req.param('id'))) } catch { warning = 'E-mail verzonden, maar de herinneringsstatus kon niet worden bijgewerkt.' } }
+    return c.json({ success: true, id: result.id, warning })
   } catch (error) {
     return c.json({ error: error instanceof MailError ? error.message : 'Verzending niet bevestigd. Controleer Verzonden voordat je opnieuw probeert.' }, { status: (error instanceof MailError ? error.code : 502) as 400 | 404 | 502 | 503 })
   }

@@ -4,6 +4,7 @@ export interface EmailTemplate {
   id: number
   key: TemplateKey | string
   name: string
+  category?: string
   subject: string
   body: string
   created_at?: string
@@ -167,7 +168,7 @@ export async function writeCloudTemplates(env: CloudEnv | null | undefined, temp
   await env.STORAGE.put(TEMPLATES_KEY, body, { httpMetadata: { contentType: 'application/json; charset=utf-8' } })
 }
 
-export async function upsertCloudTemplate(env: CloudEnv, key: string, patch: { name?: string; subject: string; body: string }): Promise<EmailTemplate> {
+export async function upsertCloudTemplate(env: CloudEnv, key: string, patch: { name?: string; category?: string; subject: string; body: string }): Promise<EmailTemplate> {
   const templates = await readCloudTemplates(env)
   const now = new Date().toISOString()
   const index = templates.findIndex(t => t.key === key)
@@ -175,6 +176,7 @@ export async function upsertCloudTemplate(env: CloudEnv, key: string, patch: { n
     templates[index] = {
       ...templates[index],
       name: patch.name || templates[index].name,
+      category: patch.category ?? templates[index].category,
       subject: patch.subject,
       body: patch.body,
       updated_at: now,
@@ -186,6 +188,7 @@ export async function upsertCloudTemplate(env: CloudEnv, key: string, patch: { n
     id: Math.max(0, ...templates.map(t => Number(t.id) || 0)) + 1,
     key,
     name: patch.name || key,
+    category: patch.category,
     subject: patch.subject,
     body: patch.body,
     created_at: now,
@@ -232,6 +235,7 @@ export async function importCloudTemplates(env: CloudEnv, rawTemplates: unknown[
         id: Number(t.id) || (index >= 0 ? existing[index].id : Math.max(0, ...existing.map(item => Number(item.id) || 0)) + 1),
         key: String(t.key),
         name: String(t.name || t.key),
+        category: t.category,
         subject: String(t.subject),
         body: String(t.body),
         created_at: t.created_at || now,

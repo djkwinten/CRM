@@ -1,3 +1,4 @@
+import { ensureTemplates } from './templates'
 import { Hono } from 'hono'
 import { query, queryOne, execute } from '../lib/db'
 import { importCloudBookings, readCloudBookings } from '../lib/cloudBookings'
@@ -361,6 +362,7 @@ exportRoutes.post('/import', async (c) => {
   let templateImported = 0
   let templateSkipped = 0
   if (templatesToImport.length > 0) {
+    await ensureTemplates(c.env)
     await execute(c.env, `
       CREATE TABLE IF NOT EXISTS email_templates (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -378,14 +380,15 @@ exportRoutes.post('/import', async (c) => {
       if (!template.key || !template.subject || !template.body) { templateSkipped++; continue }
       try {
         await execute(c.env, `
-          INSERT INTO email_templates (key, name, subject, body, updated_at)
-          VALUES (?, ?, ?, ?, datetime('now'))
+          INSERT INTO email_templates (key, name, subject, body, category, updated_at)
+          VALUES (?, ?, ?, ?, ?, datetime('now'))
           ON CONFLICT(key) DO UPDATE SET
             name = excluded.name,
             subject = excluded.subject,
             body = excluded.body,
+            category = COALESCE(excluded.category, email_templates.category),
             updated_at = datetime('now')
-        `, [template.key, template.name || template.key, template.subject, template.body])
+        `, [template.key, template.name || template.key, template.subject, template.body, template.category || null])
         templateImported++
       } catch (e: unknown) {
         templateSkipped++

@@ -70,7 +70,8 @@ function mimeSubject(value: string): string {
   if (current) chunks.push(current)
   return chunks.map(chunk => '=?UTF-8?B?' + encodeBase64(chunk) + '?=').join('\r\n ')
 }
-export function buildMail(from: string, to: string, subject: string, body: string, original?: GmailMessage): { raw: string; threadId?: string } {
+export type MailAttachment = {name:string; type:string; base64:string}
+export function buildMail(from: string, to: string, subject: string, body: string, original?: GmailMessage, attachments: MailAttachment[] = []): { raw: string; threadId?: string } {
   const targets = to.split(',').map(v => v.trim())
   if (normalizeEmail(from) !== from || !from || targets.length > 2 || targets.some(v => !v || normalizeEmail(v) !== v)) throw new Error('Ongeldig e-mailadres')
   const headers = ['From: ' + from, 'To: ' + to, 'Subject: ' + mimeSubject(subject), 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64']
@@ -81,7 +82,20 @@ export function buildMail(from: string, to: string, subject: string, body: strin
     headers.push('In-Reply-To: ' + id, 'References: ' + references.join(' '))
   }
   const lines = encodeBase64(body).match(/.{1,76}/g) || []
-  return { raw: encodeBase64Url(headers.join('\r\n') + '\r\n\r\n' + lines.join('\r\n')), ...(original ? { threadId: original.threadId } : {}) }
+  let content = lines.join('\r\n')
+  if (attachments.length) {
+    const boundary = 'crm-' + crypto.randomUUID()
+    headers.splice(4, 2, 'Content-Type: multipart/mixed; boundary="' + boundary + '"')
+    const parts = ['--'+boundary, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', content]
+    for (const file of attachments) {
+      const mime = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(file.type) ? file.type : 'application/octet-stream'
+      const name = encodeURIComponent(file.name).replace(/['()*]/g, c => '%'+c.charCodeAt(0).toString(16))
+      parts.push('--'+boundary, 'Content-Type: '+mime, "Content-Disposition: attachment; filename*=UTF-8''"+name, 'Content-Transfer-Encoding: base64', '', (file.base64.match(/.{1,76}/g)||[]).join('\r\n'))
+    }
+    parts.push('--'+boundary+'--','')
+    content=parts.join('\r\n')
+  }
+  return { raw: encodeBase64Url(headers.join('\r\n') + '\r\n\r\n' + content), ...(original ? { threadId: original.threadId } : {}) }
 }
 export async function passwordMatches(input: string, expected: string): Promise<boolean> {
   if (!expected || expected.length < 24 || !input || input.length > 512) return false

@@ -6,7 +6,7 @@ async function run() {
   const password = 'unpredictable-demo-secret-1234'
   const contact = 'client@example.com'
   const env = {
-    DB: { prepare: (sql: string) => ({ bind: (..._args: unknown[]) => ({ run: async () => ({meta:{changes:0}}), first: async () => sql.includes('booking_contacts') ? ({ second_email: 'partner@example.com' }) : ({ email: contact }) }) }) } as unknown as D1Database,
+    DB: { prepare: (sql: string) => ({ bind: (..._args: unknown[]) => ({ run: async () => ({meta:{changes:0}}), first: async () => sql.includes('booking_files') ? (_args[0]===7 && _args[1]==='1' ? {name:'test.pdf',type:'application/pdf',base64:'SGVsbG8='}:null) : sql.includes('booking_contacts') ? ({ second_email: 'partner@example.com' }) : ({ email: contact }) }) }) } as unknown as D1Database,
     GMAIL_CLIENT_ID: 'test-client', GMAIL_CLIENT_SECRET: 'test-secret', GMAIL_COMMUNICATION_REFRESH_TOKEN: 'test-refresh',
     GMAIL_COMMUNICATION_PASSWORD: password, GMAIL_ACCOUNT: 'djkwinten@gmail.com',
   }
@@ -71,6 +71,12 @@ async function run() {
     response = await send(contact + ', partner@example.com', 'm1')
     assert.equal(response.status, 200)
     assert.match(sentRaw, /To: client@example.com, partner@example.com\r\n/)
+    const sendWithFile = (file:string) => communicationRoutes.request('/1/send',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({contact,subject:'Test',body:'Bijlage',attachments:[file]})},env)
+    const before = providerCalls
+    response = await sendWithFile('file:8')
+    assert.equal(response.status,400);assert.equal(providerCalls,before)
+    response = await sendWithFile('file:7')
+    assert.equal(response.status,200);assert.match(sentRaw,/multipart\/mixed/);assert.match(sentRaw,/test.pdf/)
     console.log('Gmail communication API tests passed (mocked Gmail and D1)')
   } finally { globalThis.fetch = originalFetch }
 }

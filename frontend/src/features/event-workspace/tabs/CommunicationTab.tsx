@@ -3,6 +3,8 @@ import { Mail, MessageSquare } from 'lucide-react'
 import { ContactSettings, whatsappUrl, groupUrl } from '../components/ExtraContacts'
 import { adminRequest } from '../../admin/AdminSession'
 import { Booking } from '../../../types/booking'
+import { EmailTemplate, BookingFile, getEmailTemplates, previewTemplate, getBookingFiles } from '../../../lib/api'
+import { templateCategory, templateCategories, templateVariables } from '../../../../../shared/emailTemplates'
 
 type Message = { id: string; threadId: string; sent: boolean; from: string; to: string; subject: string; date: number; body: string; canReply: boolean }
 type Page = { messages: Message[]; nextPage: string | null; contact: string; contacts?: string[] }
@@ -55,6 +57,33 @@ function CommunicationContent({ booking }: { booking: Booking }) {
   const [reply, setReply] = useState<Message | null>(null)
   const [subject, setSubject] = useState('')
   const [body, setBody] = useState('')
+  const [templates,setTemplates] = useState<EmailTemplate[]>([])
+  const [templateKey,setTemplateKey] = useState('')
+  const [templateBusy,setTemplateBusy] = useState(false)
+  const [missing,setMissing] = useState<string[]>([])
+  const [files,setFiles] = useState<BookingFile[]>([])
+  const [attachments,setAttachments] = useState<string[]>([])
+  const previewVersion = useRef(0)
+  useEffect(()=>{
+    if(!unlocked||!composer)return
+    let active=true
+    getEmailTemplates().then(data=>{if(active)setTemplates(data)}).catch(e=>{if(active)setError(e.message)})
+    getBookingFiles(booking.id).then(data=>{if(active)setFiles(data)})
+    return()=>{active=false;previewVersion.current++}
+  },[unlocked,composer,booking.id])
+  async function applyTemplate(key:string) {
+    if(!key){setTemplateKey('');setMissing([]);return}
+    if((body.trim()||subject.trim())&&!confirm('De huidige tekst vervangen door deze template?'))return
+    const version=++previewVersion.current
+    setTemplateBusy(true);setError('')
+    try{
+      const data=await previewTemplate(key,booking.id)
+      if(data.error)throw new Error(data.error)
+      if(version!==previewVersion.current)return
+      setTemplateKey(key);setSubject(data.subject);setBody(data.body);setMissing(data.missing||[])
+    }catch(e){if(version===previewVersion.current)setError(e instanceof Error?e.message:'Template laden mislukt.')}
+    finally{if(version===previewVersion.current)setTemplateBusy(false)}
+  }
   const controller = useRef<AbortController | null>(null)
   const sessionChannel = useRef<BroadcastChannel | null>(null)
   const whatsapp = whatsappUrl(booking.telefoon || '')
@@ -89,7 +118,7 @@ function CommunicationContent({ booking }: { booking: Booking }) {
   }
   function clearMail() {
     setUnlocked(false); setMessages([]); setContact(''); setContacts([]); setRecipients([]); setSettings(null); setNextPage(null); setExpanded(null)
-    setComposer(false); setBody(''); setSubject(''); setReply(null); setNotice('')
+    setComposer(false); setBody(''); setSubject(''); setReply(null); setNotice(''); setTemplateKey(''); setMissing([]); setAttachments([]); setTemplateBusy(false); previewVersion.current++
   }
 
   async function checkSession(loadMessages = true) {
@@ -144,7 +173,7 @@ function CommunicationContent({ booking }: { booking: Booking }) {
   }
 
   function compose(message: Message | null) {
-    setReply(message)
+    setReply(message); setTemplateKey(''); setMissing([]); setAttachments([]); setTemplateBusy(false); previewVersion.current++
     const matching = message ? contacts.filter(email => Array.from((message.sent ? message.to : message.from).toLowerCase().matchAll(/[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}/g), m=>m[0]).includes(email)) : []
     setRecipients(matching.length ? matching : settings?.auto_mail === 'both' ? contacts : settings?.auto_mail === 'secondary' && contacts[1] ? [contacts[1]] : [contacts[0] || contact].filter(Boolean))
     setSubject(message ? 'Re: ' + message.subject.replace(/^(Re:\s*)+/i, '') : '')
@@ -153,11 +182,13 @@ function CommunicationContent({ booking }: { booking: Booking }) {
 
   async function send() {
     if (!unlocked || sending || !body.trim() || !subject.trim() || !recipients.length) return
-    if (!window.confirm('E-mail versturen naar ' + recipients.join(', ') + '?')) return
+    if (templateBusy) return
+    if (/{{\s*\w+\s*}}/.test(subject+' '+body)) {setError('Vul de resterende templatevelden in vóór verzending.');return}
+    if (!window.confirm('E-mail versturen naar ' + recipients.join(', ') + '?' + (missing.length ? '\nControleer of je de ontbrekende boekingsgegevens hebt aangevuld.' : ''))) return
     setSending(true); setError(''); setNotice('')
     try {
-      await request(booking.id + '/send', { method: 'POST', body: JSON.stringify({ contact: recipients.join(', '), subject, body, replyId: reply?.id }) })
-      setComposer(false); setBody(''); setReply(null); setNotice('E-mail verzonden via Gmail.')
+      const sent = await request<{warning?:string}>(booking.id + '/send', { method: 'POST', body: JSON.stringify({ contact: recipients.join(', '), subject, body, replyId: reply?.id, attachments, templateKey }) })
+      setComposer(false); setBody(''); setReply(null); setNotice(sent.warning || 'E-mail verzonden via Gmail.')
       await load()
     } catch (e) {
       setError((e instanceof Error ? e.message : 'Verzending mislukt.') + ' Controleer zo nodig eerst je Gmail-map Verzonden.')
@@ -206,12 +237,19 @@ function CommunicationContent({ booking }: { booking: Booking }) {
         {notice && <p role="status" className="mt-3 rounded-xl bg-green-50 p-3 text-sm text-green-700">{notice}</p>}
         {unlocked && <>
           <p className="mt-2 text-xs text-gray-500">Ontvangen en verzonden via Gmail · {contacts.join(', ')}</p>
-          {composer && <form onSubmit={e => { e.preventDefault(); void send() }} className="mt-4 space-y-3 rounded-2xl border border-blue-100 bg-blue-50/40 p-4">
+          {composer && <form onSubmit={e => { e.preventDefault(); void send() }} className="mt-4 space-y-3 rounded-2xl border border-[#D4B97D]/40 bg-[#F8F5EC]/50 p-4">
             <h4 className="font-semibold text-gray-900">{reply ? 'E-mail beantwoorden' : 'Nieuwe e-mail'}</h4>
             <fieldset className="space-y-1"><legend className="text-xs font-semibold text-gray-600">Aan</legend>{contacts.map(email=><label key={email} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={recipients.includes(email)} onChange={e=>setRecipients(list=>e.target.checked?[...new Set([...list,email])]:list.filter(v=>v!==email))}/>{email}</label>)}</fieldset>
+            {!reply&&<label className="block text-xs font-semibold text-gray-700">E-mailtemplate<select className={field+' mt-1'} value={templateKey} disabled={templateBusy||sending} onChange={e=>void applyTemplate(e.target.value)}><option value="">Geen template</option>{[...templateCategories].sort((a,b)=>{const recommended=booking.is_aanvraag||booking.is_afgewezen?'Aanvragen':new Date(booking.feest_datum)<new Date()?'Na het feest':!booking.status_voorschot?'Bevestiging & contract':'Voorbereiding';return Number(b===recommended)-Number(a===recommended)}).map(category=>{const list=templates.filter(t=>templateCategory(t.key,t.category)===category);return list.length>0&&<optgroup key={category} label={category}>{list.map(t=><option key={t.key} value={t.key}>{t.name}</option>)}</optgroup>})}</select></label>}
+            {templateBusy&&<p className="text-sm text-gray-500">Boekingsgegevens invullen…</p>}
+            {missing.length>0&&<p className="text-xs text-amber-800">Controleer ontbrekende gegevens: {missing.map(v=>templateVariables[v as keyof typeof templateVariables]||v).join(', ')}.</p>}
             <label className="block text-xs font-semibold text-gray-700">Onderwerp<input className={field + ' mt-1'} required maxLength={250} value={subject} onChange={e => setSubject(e.target.value)} readOnly={!!reply} /></label>
             <label className="block text-xs font-semibold text-gray-700">Bericht<textarea className={field + ' mt-1 min-h-40'} required maxLength={30000} value={body} onChange={e => setBody(e.target.value)} /></label>
-            <div className="flex flex-wrap gap-2"><button className={primary} disabled={sending || !body.trim() || !subject.trim() || !recipients.length}>{sending ? 'Versturen…' : 'Versturen'}</button><button type="button" className={secondary} disabled={sending} onClick={() => setComposer(false)}>Annuleren</button></div>
+            <fieldset className="space-y-2"><legend className="text-xs font-semibold text-gray-700">Bijlagen uit deze boeking (optioneel)</legend>
+              {[...(booking.has_contract_pdf?[{id:'contract',name:'Overeenkomst.pdf'}]:[]),...(booking.has_billit_factuur_pdf?[{id:'factuur',name:booking.billit_factuur_naam||'Voorschotfactuur.pdf'}]:[]),...files.map(f=>({id:'file:'+f.id,name:f.name}))].map(f=><label key={f.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={attachments.includes(f.id)} disabled={sending} onChange={e=>setAttachments(list=>e.target.checked?[...list,f.id]:list.filter(id=>id!==f.id))}/>{f.name}</label>)}
+              <p className="text-xs text-gray-500">Maximaal 10 bijlagen, samen ongeveer 7,5 MB.</p>
+            </fieldset>
+            <div className="flex flex-wrap gap-2"><button className={primary} disabled={sending || templateBusy || !body.trim() || !subject.trim() || !recipients.length}>{sending ? 'Versturen…' : 'Versturen'}</button><button type="button" className={secondary} disabled={sending} onClick={() => setComposer(false)}>Annuleren</button></div>
           </form>}
           {busy && <p role="status" className="mt-4 text-sm text-gray-500">E-mails ophalen…</p>}
           {!busy && !messages.length && <p className="mt-4 text-sm text-gray-500">Geen Gmail-berichten gevonden voor dit e-mailadres.</p>}

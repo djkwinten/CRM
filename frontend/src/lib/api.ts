@@ -438,11 +438,12 @@ export async function sendFeestHerinnering(id: number): Promise<{ success: boole
 
 // ── Email templates ────────────────────────────────────────────────────────
 
-export type TemplateKey = 'vragenlijst_reminder' | 'feest_nadert' | 'review_request' | 'aanvraag_followup' | 'afwijzing' | 'voorschot_reminder'
+export type TemplateKey = string
 
 export interface EmailTemplate {
   id: number
   key: TemplateKey
+  category?: string
   name: string
   subject: string
   body: string
@@ -451,20 +452,23 @@ export interface EmailTemplate {
 
 export async function getEmailTemplates(): Promise<EmailTemplate[]> {
   const res = await fetch(`/api/templates`)
+  if (!res.ok) throw new Error('Templates ophalen mislukt.')
   const data = await res.json() as { templates: EmailTemplate[] }
   return data.templates || []
 }
 
-export async function updateEmailTemplate(key: TemplateKey, payload: { name?: string; subject: string; body: string }) {
-  const res = await fetch(`/api/templates/${key}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  })
-  return res.json()
+type TemplateDraft = { name: string; category?: string; subject: string; body: string }
+async function saveTemplateRequest(path: string, method: string, payload?: TemplateDraft): Promise<{success:boolean;key?:string}> {
+  const res = await fetch('/api/templates' + path, { method, headers: {'Content-Type':'application/json'}, ...(payload ? {body:JSON.stringify(payload)} : {}) })
+  const data = await res.json()
+  if (!res.ok || !data.success) throw new Error(data.error || 'Template opslaan mislukt.')
+  return data
 }
+export const createEmailTemplate = (draft:TemplateDraft) => saveTemplateRequest('', 'POST', draft)
+export const updateEmailTemplate = (key:TemplateKey,draft:TemplateDraft) => saveTemplateRequest('/'+encodeURIComponent(key),'PUT',draft)
+export const deleteEmailTemplate = (key:TemplateKey) => saveTemplateRequest('/'+encodeURIComponent(key),'DELETE')
 
-export async function previewTemplate(key: TemplateKey, bookingId: number, payload?: { subject?: string; body?: string }): Promise<{ to: string; subject: string; body: string; html: string; error?: string }> {
+export async function previewTemplate(key: TemplateKey, bookingId: number, payload?: { subject?: string; body?: string }): Promise<{ to: string; subject: string; body: string; html: string; missing?: string[]; error?: string }> {
   const res = await fetch(`/api/templates/${key}/preview/${bookingId}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
