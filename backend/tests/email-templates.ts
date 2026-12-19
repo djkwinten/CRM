@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import Database from 'better-sqlite3'
 import { readFileSync } from 'node:fs'
 import { templatesRoutes } from '../src/routes/templates'
+import { defaultTemplates, readCloudTemplates, type EmailTemplate } from '../src/lib/cloudTemplates'
+import { templateCategory } from '../../shared/emailTemplates'
 import { buildMail, decodeBase64Url } from '../src/lib/gmailCommunication'
 const db = new Database(':memory:')
 db.exec(readFileSync(new URL('../schema.sql',import.meta.url),'utf8'))
@@ -14,8 +16,42 @@ const env = { ENVIRONMENT:'test', DB:{prepare(sql:string){return {bind(...params
 }}}}} as unknown as D1Database }
 db.prepare("INSERT INTO bookings (id,feest_datum,type_feest,naam_organisator,naam_partner1,naam_partner2,email,slug,basisprijs,extra_prijzen,status_voorschot) VALUES (1,'2027-06-12','Trouw','Laura','Laura X','Dieter Y','test@example.com','test-slug',950,?,1)").run(JSON.stringify({_trouw_formule:'receptie_avondfeest'}))
 const req = (path:string,method='GET',body?:unknown)=>templatesRoutes.request('https://crm.example.com'+path,{method,headers:{'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})},env)
-const list=await (await req('/')).json() as {templates:unknown[]}
-assert.equal(list.templates.length,6)
+// An existing customised template and an independently added one must survive seeding.
+db.prepare("INSERT INTO email_templates (key,name,subject,body) VALUES (?,?,?,?)").run('aanvraag_followup','Eigen follow-up','Eigen onderwerp','Eigen inhoud')
+db.prepare("INSERT INTO email_templates (key,name,subject,body) VALUES (?,?,?,?)").run('custom_existing','Eigen template','Eigen onderwerp','Eigen inhoud')
+const list=await (await req('/')).json() as {templates:EmailTemplate[]}
+assert.equal(list.templates.length,9)
+assert.equal(list.templates.find(t=>t.key==='aanvraag_followup')?.body,'Eigen inhoud')
+assert.equal(list.templates.find(t=>t.key==='custom_existing')?.body,'Eigen inhoud')
+for (const [key,name,subject,greeting] of [
+  ['dansfeest_je','Dansfeest – JE','DJ voor jouw feest','Dag Laura,'],
+  ['dansfeest_jullie','Dansfeest – JULLIE','DJ voor jullie feest','Dag Laura & Dieter,'],
+]) {
+  const template=list.templates.find(t=>t.key===key)
+  assert.ok(template)
+  assert.equal(template.name,name)
+  assert.equal(templateCategory(key,template.category),'Aanvragen')
+  const response=await req('/'+key+'/preview/1','POST',{})
+  assert.equal(response.status,200)
+  const rendered=await response.json() as {subject:string;body:string;missing:string[]}
+  assert.equal(rendered.subject,subject)
+  assert.ok(rendered.body.startsWith(greeting))
+  for (const phrase of ['€700','€75','€100','14 dagen','direct afgedrukte foto','voordelige combinatieprijs','Persoonlijke ondersteuning','www.djkwinten.be']) assert.ok(rendered.body.includes(phrase))
+  assert.deepEqual(rendered.missing,[])
+}
+assert.equal(((await (await req('/')).json()) as {templates:EmailTemplate[]}).templates.length,9)
+// Simulate the legacy R2 storage with custom IDs that would collide with new defaults.
+const saved=defaultTemplates().filter(t=>!t.key.startsWith('dansfeest_'))
+saved[0].body='Aangepaste inhoud'
+saved.push({...saved[0],id:7,key:'custom_r2',name:'Eigen template'})
+let r2Data=JSON.stringify({templates:saved})
+const cloudEnv={STORAGE:{async get(){return {json:async()=>JSON.parse(r2Data)}},async put(_key:string,body:string){r2Data=body}} as unknown as R2Bucket}
+const migrated=await readCloudTemplates(cloudEnv)
+assert.equal(migrated.length,9)
+assert.equal(new Set(migrated.map(t=>t.id)).size,9)
+assert.equal(migrated.find(t=>t.key===saved[0].key)?.body,'Aangepaste inhoud')
+assert.equal(migrated.find(t=>t.key==='custom_r2')?.id,7)
+assert.deepEqual(await readCloudTemplates(cloudEnv),migrated)
 const draft={name:'Test',category:'Aanvragen',subject:'Dag {{naam}}',body:'{{klantenpagina_link}} {{formule}} {{totaalprijs}} {{restbedrag}} {{onbekend}}'}
 let res=await req('/','POST',draft)
 assert.equal(res.status,201)

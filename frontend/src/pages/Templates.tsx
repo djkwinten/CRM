@@ -88,7 +88,7 @@ export function Templates() {
           <label className="block text-xs font-semibold text-gray-700">Onderwerp<input ref={subjectRef} onFocus={()=>target.current='subject'} className={field} maxLength={250} value={draft.subject} onChange={e=>patch({subject:e.target.value})}/></label>
           <label className="block text-xs font-semibold text-gray-700">Bericht<textarea ref={bodyRef} onFocus={()=>target.current='body'} className={field} rows={13} maxLength={30000} value={draft.body} onChange={e=>patch({body:e.target.value})}/></label>
           <div className="rounded-xl bg-[#F8F5EC] border border-[#D4B97D]/40 p-3"><h3 className="text-xs font-semibold text-[#064C3D] mb-2">Boekingsgegevens invoegen</h3><div className="flex flex-wrap gap-2">{Object.entries(templateVariables).map(([v,label])=><button key={v} onMouseDown={e=>e.preventDefault()} onClick={()=>insert(v)} className="rounded-lg bg-white border border-[#D4B97D]/50 px-2 py-1 text-xs text-[#064C3D]">+ {label}</button>)}</div></div>
-          {key&&defaultCategories[key]&&<p className="text-xs text-gray-500">Deze standaardtemplate hoort bij een bestaande snelknop en kan niet verwijderd worden.</p>}
+          {key&&defaultCategories[key]&&<p className="text-xs text-gray-500">Deze standaardtemplate kan niet verwijderd worden, maar wel bewerkt of gedupliceerd worden.</p>}
           <button disabled={saving||!draft.name.trim()||!draft.subject.trim()||!draft.body.trim()} className="flex items-center gap-2 bg-[#064C3D] text-white px-4 py-2 rounded-xl font-semibold text-sm disabled:opacity-50" onClick={()=>void save()}><Save size={16}/>{saving?'Opslaan…':'Opslaan'}</button>
         </>}
       </section>

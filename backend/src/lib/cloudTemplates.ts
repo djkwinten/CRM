@@ -1,4 +1,4 @@
-export type TemplateKey = 'vragenlijst_reminder' | 'feest_nadert' | 'review_request' | 'aanvraag_followup' | 'afwijzing' | 'voorschot_reminder'
+export type TemplateKey = 'vragenlijst_reminder' | 'feest_nadert' | 'review_request' | 'aanvraag_followup' | 'afwijzing' | 'voorschot_reminder' | 'dansfeest_je' | 'dansfeest_jullie'
 
 export interface EmailTemplate {
   id: number
@@ -115,6 +115,114 @@ Indien gewenst kan ik je eventueel doorverwijzen naar een collega-DJ.
 
 Groetjes,
 DJ Kwinten`
+  },
+  dansfeest_je: {
+    name: 'Dansfeest – JE',
+    subject: 'DJ voor jouw feest',
+    body: `Dag {{voornaam}},
+
+Bedankt voor je interesse in mijn DJ-diensten! 🎶
+
+Mijn all-in prijs bedraagt €700, inclusief professionele licht- en geluidsinstallatie, sfeerverlichting, opbouw en afbraak. Vier je binnen een straal van 20 km rond Deinze? Dan zijn ook de vervoerskosten inbegrepen.
+
+Mijn installatie wordt vooraf opgebouwd en vanaf de start van het feest zorg ik voor gezellige achtergrondmuziek, zodat iedereen rustig kan aankomen, bijpraten en genieten van een hapje en een drankje. Zelf ben ik aanwezig vanaf de start van het dansfeest en zorg ik ervoor dat de muziek en sfeer helemaal goed zitten. 🕺💃
+
+Ik werk bovendien niet met een vast einduur. Zolang de sfeer goed zit en iedereen nog graag verder feest, gaan we gewoon door! 🎉
+
+Wil je graag dat ik al tijdens de receptie aanwezig ben? Geen probleem! Hiervoor reken ik een vaste meerprijs van €75.
+
+Als all-round DJ met meer dan 20 jaar ervaring speel ik graag in op de sfeer en de wensen van jou en je gasten. Je mag rekenen op een gevarieerde, commerciële muziekmix met zowel herkenbare meezingers als dansplaten voor verschillende generaties.
+
+Twijfel je nog of ik de juiste DJ ben voor jouw feest? Dan kunnen we gerust even videobellen. Zo kunnen we alvast kennismaken en bespreken wat je precies voor ogen hebt.
+
+Extra feestplezier met mijn nieuwe photobooth! 📸
+
+Wil je jouw feest nog onvergetelijker maken? Ontdek dan zeker mijn nieuwe professionele photobooth met direct afgedrukte foto's. Een leuke activiteit voor jong en oud én een tastbare herinnering om mee naar huis te nemen.
+
+De combinatie van DJ en photobooth biedt heel wat voordelen:
+
+- Een voordelige combinatieprijs ten opzichte van afzonderlijke verhuur.
+- Beschikbaar van het begin tot het einde van je feest, zonder beperkt aantal huururen.
+- Geen zorgen over een tussentijds afhaalmoment.
+- Persoonlijke ondersteuning bij eventuele problemen wanneer ik aanwezig ben.
+
+Doordat ik als DJ doorgaans als eerste opbouw en als laatste vertrek, kan je optimaal genieten van de photobooth gedurende het volledige feest!
+
+Daarnaast kan je bij mij ook terecht voor een karaokeset. 🎤
+
+Hoe verloopt een boeking?
+
+Ik hou de datum gedurende 14 dagen vrijblijvend voor je vrij in mijn agenda.
+
+Ben je overtuigd? Dan maak ik een persoonlijke klantenpagina voor je aan. Hier kan je alle nodige gegevens bezorgen voor het contract. Samen met het contract ontvang je een voorschotfactuur van €100 om de datum definitief vast te leggen.
+
+Via deze klantenpagina krijg je ook toegang tot een uitgebreide vragenlijst die je op je eigen tempo kan invullen.
+
+Ongeveer twee weken voor het feest nemen we alles nog eens samen door, zodat ik goed weet wat je verwacht en jij zorgeloos kan genieten van je feest.
+
+Heb je tussendoor vragen of opmerkingen? Dan ben ik uiteraard steeds bereikbaar via mail of WhatsApp.
+
+Neem zeker ook eens een kijkje op www.djkwinten.be. Daar vind je recente reviews, foto's en filmpjes van mijn feesten en meer informatie over mijn photobooths en karaokeset.
+
+Ik kijk er alvast naar uit om van je te horen en er samen een onvergetelijk feest van te maken! 🥳
+
+Met vriendelijke groet,
+
+Den Tandt Kwinten (DJ Kwinten)`
+  },
+  dansfeest_jullie: {
+    name: 'Dansfeest – JULLIE',
+    subject: 'DJ voor jullie feest',
+    body: `Dag {{naam}},
+
+Bedankt voor jullie interesse in mijn DJ-diensten! 🎶
+
+Mijn all-in prijs bedraagt €700, inclusief professionele licht- en geluidsinstallatie, sfeerverlichting, opbouw en afbraak. Vieren jullie binnen een straal van 20 km rond Deinze? Dan zijn ook de vervoerskosten inbegrepen.
+
+Mijn installatie wordt vooraf opgebouwd en vanaf de start van het feest zorg ik voor gezellige achtergrondmuziek, zodat iedereen rustig kan aankomen, bijpraten en genieten van een hapje en een drankje. Zelf ben ik aanwezig vanaf de start van het dansfeest en zorg ik ervoor dat de muziek en sfeer helemaal goed zitten. 🕺💃
+
+Ik werk bovendien niet met een vast einduur. Zolang de sfeer goed zit en jullie nog graag verder feesten, gaan we gewoon door! 🎉
+
+Willen jullie graag dat ik al tijdens de receptie aanwezig ben? Geen probleem! Hiervoor reken ik een vaste meerprijs van €75.
+
+Als all-round DJ met meer dan 20 jaar ervaring speel ik graag in op de sfeer en de wensen van jullie en jullie gasten. Jullie mogen rekenen op een gevarieerde, commerciële muziekmix met zowel herkenbare meezingers als dansplaten voor verschillende generaties.
+
+Twijfelen jullie nog of ik de juiste DJ ben voor jullie feest? Dan kunnen we gerust even videobellen. Zo kunnen we alvast kennismaken en bespreken wat jullie precies voor ogen hebben.
+
+Extra feestplezier met mijn nieuwe photobooth! 📸
+
+Willen jullie het feest nog onvergetelijker maken? Ontdek dan zeker mijn nieuwe professionele photobooth met direct afgedrukte foto's. Een leuke activiteit voor jong en oud én een tastbare herinnering om mee naar huis te nemen.
+
+De combinatie van DJ en photobooth biedt heel wat voordelen:
+
+- Een voordelige combinatieprijs ten opzichte van afzonderlijke verhuur.
+- Beschikbaar van het begin tot het einde van jullie feest, zonder beperkt aantal huururen.
+- Geen zorgen over een tussentijds afhaalmoment.
+- Persoonlijke ondersteuning bij eventuele problemen wanneer ik aanwezig ben.
+
+Doordat ik als DJ doorgaans als eerste opbouw en als laatste vertrek, kunnen jullie optimaal genieten van de photobooth gedurende het volledige feest!
+
+Daarnaast kunnen jullie bij mij ook terecht voor een karaokeset. 🎤
+
+Hoe verloopt een boeking?
+
+Ik hou de datum gedurende 14 dagen vrijblijvend voor jullie vrij in mijn agenda.
+
+Zijn jullie overtuigd? Dan maak ik een persoonlijke klantenpagina voor jullie aan. Hier kunnen jullie alle nodige gegevens bezorgen voor het contract. Samen met het contract ontvangen jullie een voorschotfactuur van €100 om de datum definitief vast te leggen.
+
+Via deze klantenpagina krijgen jullie ook toegang tot een uitgebreide vragenlijst die jullie op eigen tempo kunnen invullen.
+
+Ongeveer twee weken voor het feest nemen we alles nog eens samen door, zodat ik goed weet wat jullie verwachten en jullie zorgeloos kunnen genieten van het feest.
+
+Hebben jullie tussendoor vragen of opmerkingen? Dan ben ik uiteraard steeds bereikbaar via mail of WhatsApp.
+
+Neem zeker ook eens een kijkje op www.djkwinten.be. Daar vinden jullie recente reviews, foto's en filmpjes van mijn feesten en meer informatie over mijn photobooths en karaokeset.
+
+Ik kijk er alvast naar uit om van jullie te horen en er samen een onvergetelijk feest van te maken! 🥳
+
+Met vriendelijke groet,
+
+Den Tandt Kwinten (DJ Kwinten)`
   }
 }
 
@@ -151,7 +259,10 @@ export async function readCloudTemplates(env: CloudEnv | null | undefined): Prom
       // eerder aangepaste templates te overschrijven.
       const merged = [...templates]
       for (const fallback of defaultTemplates()) {
-        if (!merged.some(item => item.key === fallback.key)) merged.push(fallback)
+        if (!merged.some(item => item.key === fallback.key)) {
+          const id = Math.max(0, ...merged.map(item => Number(item.id) || 0)) + 1
+          merged.push({ ...fallback, id })
+        }
       }
       if (merged.length !== templates.length) await writeCloudTemplates(env, merged)
       return merged

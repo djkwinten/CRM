@@ -1,5 +1,6 @@
 export const templateCategories = ['Aanvragen', 'Bevestiging & contract', 'Voorbereiding', 'Na het feest', 'Overige'] as const
 export const defaultCategories: Record<string, string> = {
+  dansfeest_je: 'Aanvragen', dansfeest_jullie: 'Aanvragen',
   aanvraag_followup: 'Aanvragen', afwijzing: 'Aanvragen', voorschot_reminder: 'Bevestiging & contract',
   vragenlijst_reminder: 'Voorbereiding', feest_nadert: 'Voorbereiding', review_request: 'Na het feest',
 }
