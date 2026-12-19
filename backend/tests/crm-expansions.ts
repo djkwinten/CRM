@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import Database from 'better-sqlite3'
 import { automaticRecipients, contactEmails, readContacts, validateContacts } from '../src/lib/bookingContacts'
 import { validateTips,visibleTips,partyTipsRoutes } from '../src/routes/partyTips'
+import { weddingStarterTips, starterImagePath } from '../../shared/weddingTips'
+import { existsSync } from 'node:fs'
 import { contactsRoutes } from '../src/routes/contacts'
 const sql=new Database(':memory:')
 const env={DB:{prepare(q:string){return {bind(...args:unknown[]){return {run:async()=>({meta:sql.prepare(q).run(...args)}),first:async()=>sql.prepare(q).get(...args)||null,all:async()=>({results:sql.prepare(q).all(...args)})}}}}} as unknown as D1Database}
@@ -24,6 +26,29 @@ assert.equal(visibleTips(cfg,'Trouw','receptie_avondfeest').length,0)
 assert.equal(visibleTips({...cfg,enabled:false},'Trouw','avondfeest').length,0)
 assert.throws(()=>validateTips({...cfg,tips:[{...tip,image:''}]}))
 assert.equal((await partyTipsRoutes.request('/admin/config',{},env)).status,401)
+const starters=weddingStarterTips()
+assert.equal(starters.length,25)
+assert.equal(new Set(starters.map(t=>t.id)).size,25)
+assert.match(starters[8].title,/Groter/)
+assert.match(starters[9].title,/photobooth/i)
+assert.match(starters[24].title,/Geniet/)
+assert.ok(starters.every(t=>t.eventType==='Trouw'&&t.published&&!t.formula))
+for(const t of starters){
+  const image=starterImagePath(t.image)
+  assert.ok(image)
+  assert.ok(existsSync(new URL('../../frontend/public'+image,import.meta.url)),image)
+}
+const seeded=validateTips({enabled:true,revision:0,tips:starters})
+assert.equal(visibleTips(seeded,'Trouw','avondfeest').length,25)
+assert.equal(visibleTips(seeded,'Algemeen','').length,0)
+assert.match(visibleTips(seeded,'Trouw','avondfeest')[20].shareMessage||'',/vertrouwenspersoon/)
+assert.throws(()=>validateTips({...seeded,tips:[{...starters[0],shareMessage:'x'.repeat(1801)}]}))
+const publicSeed=await (await partyTipsRoutes.request('/public/test',{},env)).json() as {tips:unknown[]}
+assert.equal(publicSeed.tips.length,25)
+sql.prepare('INSERT INTO party_tips_config(id,config,revision) VALUES(1,?,1)').run(JSON.stringify({enabled:true,tips:[{...tip,title:'Eigen tip'}]}))
+const existing=await (await partyTipsRoutes.request('/public/test',{},env)).json()
+assert.deepEqual(existing,{tips:[{id:tip.id,title:'Eigen tip',body:tip.body,image:tip.image}]})
+sql.prepare('UPDATE party_tips_config SET config=?,revision=2 WHERE id=1').run(JSON.stringify({enabled:false,tips:[]}))
 assert.deepEqual(await (await partyTipsRoutes.request('/public/test',{},env)).json(),{tips:[]})
 sql.close()
 console.log('Contacts: default recipients, two emails, validation, private access. Tips: draft/public filters, validation and private admin access OK.')

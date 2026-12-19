@@ -235,7 +235,7 @@ export function EventPortal() {
           )}
           {tips.length > 0 && <button onClick={() => setActiveSection(activeSection === 'feesttips' ? null : 'feesttips')} className="text-left bg-white rounded-2xl p-4 shadow-sm border border-[#E9D7AC] hover:border-[#C5A059] transition-colors"><span className="text-[#92703A] text-xl">✦</span><p className="font-bold text-[#064C3D] text-sm">Feesttips</p><p className="text-xs text-gray-500 mt-1">Haal alles uit jullie feest</p></button>}
         </div>
-        {activeSection === 'feesttips' && tips.length > 0 && <TipsSlideshow tips={tips}/>}
+        {activeSection === 'feesttips' && tips.length > 0 && <TipsSlideshow tips={tips} wedding={booking.type_feest==='Trouw'}/>}
 
         {activeSection === 'contract' && (
         <section id="contract-info">

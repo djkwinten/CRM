@@ -1,9 +1,10 @@
 import { Hono } from 'hono'
 import { hasCommunicationSession, type CommunicationBindings } from '../lib/communicationSession'
 import { execute, queryOne, query } from '../lib/db'
+import { starterImagePath, weddingStarterTips } from '../../../shared/weddingTips'
 
 type Bindings = CommunicationBindings & {STORAGE?:R2Bucket}
-export type PartyTip = {id:string;title:string;body:string;image:string;eventType:string;formula:string;published:boolean}
+export type PartyTip = {id:string;title:string;body:string;image:string;eventType:string;formula:string;published:boolean;shareMessage?:string}
 export type TipsConfig = {enabled:boolean;tips:PartyTip[];revision:number}
 const empty:TipsConfig={enabled:false,tips:[],revision:0}
 const imagePattern=/^[a-f0-9-]{36}$/
@@ -13,7 +14,7 @@ async function read(env:Bindings):Promise<TipsConfig> {
   if(!env.DB)return empty
   await execute(env,'CREATE TABLE IF NOT EXISTS party_tips_config (id INTEGER PRIMARY KEY, config TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 0)')
   const row=await queryOne<{config:string;revision:number}>(env,'SELECT config,revision FROM party_tips_config WHERE id=1')
-  if(!row)return empty
+  if(!row)return {enabled:true,tips:weddingStarterTips(),revision:0}
   return {...JSON.parse(row.config),revision:row.revision}
 }
 export function validateTips(value:unknown):TipsConfig {
@@ -23,15 +24,16 @@ export function validateTips(value:unknown):TipsConfig {
   const tips=data.tips.map(t=>{
     const valid=(v:unknown,n:number)=>typeof v==='string'&&v.length<=n
     if(!t||!imagePattern.test(t.id)||ids.has(t.id)||!valid(t.title,120)||!valid(t.body,650)||!valid(t.eventType,60)||!formulas.includes(t.formula)||typeof t.published!=='boolean'||!(t.image===''||imagePattern.test(t.image)))throw new Error('Ongeldige tip.')
+    if(t.shareMessage!==undefined&&!valid(t.shareMessage,1800))throw new Error('Ongeldig WhatsApp-bericht.')
     if(t.published&&(!t.title.trim()||!t.body.trim()||!t.image))throw new Error('Een gepubliceerde tip heeft een titel, tekst en foto nodig.')
     if(t.formula && t.eventType!=='Trouw')throw new Error('Een trouwformule hoort bij feesttype Trouw.')
     ids.add(t.id)
-    return {id:t.id,title:t.title.trim(),body:t.body.trim(),image:t.image,eventType:t.eventType.trim(),formula:t.formula,published:t.published}
+    return {id:t.id,title:t.title.trim(),body:t.body.trim(),image:t.image,eventType:t.eventType.trim(),formula:t.formula,published:t.published,...(t.shareMessage?.trim()?{shareMessage:t.shareMessage.trim()}: {})}
   })
   return {enabled:data.enabled,revision:data.revision,tips}
 }
 export function visibleTips(config:TipsConfig,eventType:string,formula:string) {
-  return config.enabled?config.tips.filter(t=>t.published&&(!t.eventType||t.eventType===eventType)&&(!t.formula||t.formula===formula)).map(({id,title,body,image})=>({id,title,body,image})):[]
+  return config.enabled?config.tips.filter(t=>t.published&&(!t.eventType||t.eventType===eventType)&&(!t.formula||t.formula===formula)).map(({id,title,body,image,shareMessage})=>({id,title,body,image,...(shareMessage?{shareMessage}:{})})):[]
 }
 export const partyTipsRoutes=new Hono<{Bindings:Bindings}>()
 partyTipsRoutes.get('/public/:ref',async c=>{
@@ -68,7 +70,7 @@ partyTipsRoutes.put('/admin/config',async c=>{
   const current=await read(c.env)
   if(next.revision!==current.revision)return c.json({error:'De tips zijn intussen gewijzigd. Vernieuw eerst.'},409)
   const known=new Set(current.tips.map(t=>t.image))
-  for(const image of new Set(next.tips.filter(t=>t.image).map(t=>t.image)))if(!known.has(image)&&(!c.env.STORAGE||!await c.env.STORAGE.head(TIP_MEDIA_PREFIX+image)))return c.json({error:'Foto ontbreekt.'},400)
+  for(const image of new Set(next.tips.filter(t=>t.image).map(t=>t.image)))if(!known.has(image)&&!starterImagePath(image)&&(!c.env.STORAGE||!await c.env.STORAGE.head(TIP_MEDIA_PREFIX+image)))return c.json({error:'Foto ontbreekt.'},400)
   const {revision,...config}=next
   await execute(c.env,'INSERT OR IGNORE INTO party_tips_config (id,config,revision) VALUES (1,?,0)',[JSON.stringify(empty)])
   const result=await execute(c.env,'UPDATE party_tips_config SET config=?,revision=revision+1 WHERE id=1 AND revision=?',[JSON.stringify(config),revision])
