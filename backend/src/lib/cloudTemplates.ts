@@ -225,7 +225,7 @@ Met vriendelijke groet,
 Den Tandt Kwinten (DJ Kwinten)`
   },
   trouwfeest_jullie: {
-    name: 'Trouwfeest – JULLIE',
+    name: 'Trouwfeest',
     subject: 'DJ voor jullie trouwfeest',
     body: `Beste {{naam}},
 
@@ -345,14 +345,19 @@ export async function readCloudTemplates(env: CloudEnv | null | undefined): Prom
     if (templates.length > 0) {
       // Voeg nieuwe standaardtemplates toe aan bestaande R2-opslag zonder
       // eerder aangepaste templates te overschrijven.
-      const merged = [...templates]
+      let renamed = false
+      const merged = templates.map(item => {
+        if (item.key !== 'trouwfeest_jullie' || item.name !== 'Trouwfeest – JULLIE') return item
+        renamed = true
+        return { ...item, name: DEFAULT_EMAIL_TEMPLATES.trouwfeest_jullie.name }
+      })
       for (const fallback of defaultTemplates()) {
         if (!merged.some(item => item.key === fallback.key)) {
           const id = Math.max(0, ...merged.map(item => Number(item.id) || 0)) + 1
           merged.push({ ...fallback, id })
         }
       }
-      if (merged.length !== templates.length) await writeCloudTemplates(env, merged)
+      if (renamed || merged.length !== templates.length) await writeCloudTemplates(env, merged)
       return merged
     }
   } catch { /* fall through to defaults */ }

@@ -84,6 +84,8 @@ export async function ensureTemplates(env: {DB?: D1Database}) {
       VALUES (?, ?, ?, ?)
     `, [key, t.name, t.subject, t.body])
   }
+  // Rename only the previous default label, preserving customised names and content.
+  await execute(env, 'UPDATE email_templates SET name = ? WHERE key = ? AND name = ?', [DEFAULT_TEMPLATES.trouwfeest_jullie.name, 'trouwfeest_jullie', 'Trouwfeest – JULLIE'])
 }
 
 function formatDate(dateStr: string): string {
