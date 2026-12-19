@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   Plus, Calendar, CheckCircle2, XCircle,
   Clock, Users,
-  PartyPopper, Trash2, Copy, RefreshCw, AlertTriangle, CalendarDays, X, Shield, Download, FileDown, Building2, FileText, Camera, Wifi, WifiOff, Mail
+  PartyPopper, Trash2, Copy, RefreshCw, AlertTriangle, CalendarDays, X, Shield, Download, FileDown, Building2, FileText, Camera, Wifi, WifiOff, Mail, Lightbulb
 } from 'lucide-react'
 import { getBookings, createBooking, updateStatus, deleteBooking, initDb, confirmBooking, rejectBooking, restoreBooking, suggestVenues, previewTemplate, sendTemplate, testSmtp, TemplateKey } from '../lib/api'
 import { VenueSuggestion } from '../types/venue'
@@ -1264,7 +1264,10 @@ export function Dashboard() {
                 className="p-2 hover:bg-white/15 rounded-xl text-white/70 hover:text-white transition-colors" title="Zalen">
                 <Building2 size={18} />
               </button>
-              <button onClick={() => navigate('/feesttips')} className="px-2 py-2 rounded-xl text-[#E9D7AC] font-semibold text-xs hover:bg-white/15" title="Feesttips beheren">Feesttips</button>
+              <button onClick={() => navigate('/feesttips')}
+                className="p-2 hover:bg-white/15 rounded-xl text-white/70 hover:text-white transition-colors" title="Feesttips beheren" aria-label="Feesttips beheren">
+                <Lightbulb size={18} />
+              </button>
               <button onClick={() => navigate('/templates')}
                 className="p-2 hover:bg-white/15 rounded-xl text-white/70 hover:text-white transition-colors" title="Templates">
                 <FileText size={18} />

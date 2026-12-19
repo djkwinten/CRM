@@ -10,11 +10,18 @@ const empty:TipsConfig={enabled:false,tips:[],revision:0}
 const imagePattern=/^[a-f0-9-]{36}$/
 export const TIP_MEDIA_PREFIX='party-tip-media/'
 const formulas=['','avondfeest','receptie_avondfeest','ceremonie_receptie_avondfeest']
-async function read(env:Bindings):Promise<TipsConfig> {
+export async function readPartyTipsConfig(env:Bindings,persist=false):Promise<TipsConfig> {
   if(!env.DB)return empty
   await execute(env,'CREATE TABLE IF NOT EXISTS party_tips_config (id INTEGER PRIMARY KEY, config TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 0)')
   const row=await queryOne<{config:string;revision:number}>(env,'SELECT config,revision FROM party_tips_config WHERE id=1')
-  if(!row)return {enabled:true,tips:weddingStarterTips(),revision:0,starterVersion:WEDDING_STARTER_VERSION}
+  if(!row){
+    const config={enabled:true,tips:weddingStarterTips(),starterVersion:WEDDING_STARTER_VERSION}
+    if(persist){
+      const inserted=await execute(env,'INSERT OR IGNORE INTO party_tips_config (id,config,revision) VALUES (1,?,0)',[JSON.stringify(config)])
+      if(!inserted.changes)return readPartyTipsConfig(env)
+    }
+    return {...config,revision:0}
+  }
   const config={...JSON.parse(row.config),revision:row.revision} as TipsConfig
   // Apply the original seating-tip addition only to collections predating that update.
   if((config.starterVersion??0)<1){
@@ -27,6 +34,13 @@ async function read(env:Bindings):Promise<TipsConfig> {
   if((config.starterVersion??0)<WEDDING_STARTER_VERSION){
     config.tips=orderWeddingStarterTips(config.tips)
     config.starterVersion=WEDDING_STARTER_VERSION
+    if(persist){
+      // Snapshot the displayed order, without overwriting a concurrent editor's changes.
+      const {revision,...stored}=config
+      const updated=await execute(env,'UPDATE party_tips_config SET config=?,revision=revision+1 WHERE id=1 AND revision=?',[JSON.stringify(stored),revision])
+      if(!updated.changes)return readPartyTipsConfig(env)
+      config.revision=revision+1
+    }
   }
   return config
 }
@@ -51,7 +65,7 @@ export function visibleTips(config:TipsConfig,eventType:string,formula:string) {
 export const partyTipsRoutes=new Hono<{Bindings:Bindings}>()
 partyTipsRoutes.get('/public/:ref',async c=>{
   c.header('Cache-Control','private, no-store')
-  const config=await read(c.env)
+  const config=await readPartyTipsConfig(c.env)
   if(!config.enabled||!c.env.DB)return c.json({tips:[]})
   const cols=new Set((await query<{name:string}>(c.env,'PRAGMA table_info(bookings)')).map(r=>r.name))
   const ref=c.req.param('ref'), numeric=/^\d+$/.test(ref)
@@ -63,7 +77,7 @@ partyTipsRoutes.get('/public/:ref',async c=>{
 })
 partyTipsRoutes.get('/image/:id',async c=>{
   const id=c.req.param('id'); if(!imagePattern.test(id)||!c.env.STORAGE)return c.notFound()
-  const config=await read(c.env)
+  const config=await readPartyTipsConfig(c.env)
   const published=config.enabled&&config.tips.some(t=>t.published&&t.image===id)
   if(!published&&!await hasCommunicationSession(c))return c.notFound()
   const object=await c.env.STORAGE.get(TIP_MEDIA_PREFIX+id)
@@ -76,11 +90,11 @@ partyTipsRoutes.use('/admin/*',async(c,next)=>{
   if(c.req.method!=='GET'&&(c.req.header('Origin')!==new URL(c.req.url).origin||c.req.header('X-CRM-Communication')!=='1'))return c.json({error:'Ongeldige herkomst.'},403)
   await next()
 })
-partyTipsRoutes.get('/admin/config',async c=>c.json(await read(c.env)))
+partyTipsRoutes.get('/admin/config',async c=>c.json(await readPartyTipsConfig(c.env,true)))
 partyTipsRoutes.put('/admin/config',async c=>{
   if(!c.env.DB)return c.json({error:'Database niet beschikbaar.'},503)
   let next:TipsConfig;try{next=validateTips(await c.req.json())}catch(e){return c.json({error:e instanceof Error?e.message:'Ongeldige instellingen.'},400)}
-  const current=await read(c.env)
+  const current=await readPartyTipsConfig(c.env)
   if(next.revision!==current.revision)return c.json({error:'De tips zijn intussen gewijzigd. Vernieuw eerst.'},409)
   const known=new Set(current.tips.map(t=>t.image))
   for(const image of new Set(next.tips.filter(t=>t.image).map(t=>t.image)))if(!known.has(image)&&!starterImagePath(image)&&(!c.env.STORAGE||!await c.env.STORAGE.head(TIP_MEDIA_PREFIX+image)))return c.json({error:'Foto ontbreekt.'},400)

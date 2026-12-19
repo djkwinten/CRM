@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import Database from 'better-sqlite3'
 import { automaticRecipients, contactEmails, readContacts, validateContacts } from '../src/lib/bookingContacts'
-import { validateTips,visibleTips,partyTipsRoutes } from '../src/routes/partyTips'
+import { validateTips,visibleTips,partyTipsRoutes,readPartyTipsConfig } from '../src/routes/partyTips'
 import { weddingStarterTips, starterImagePath, orderWeddingStarterTips, WEDDING_STARTER_VERSION } from '../../shared/weddingTips'
 import { existsSync } from 'node:fs'
 import { contactsRoutes } from '../src/routes/contacts'
@@ -50,7 +50,12 @@ assert.match(visibleTips(seeded,'Trouw','avondfeest')[1].shareMessage||'',/vertr
 assert.throws(()=>validateTips({...seeded,tips:[{...starters[0],shareMessage:'x'.repeat(1801)}]}))
 const publicSeed=await (await partyTipsRoutes.request('/public/test',{},env)).json() as {tips:unknown[]}
 assert.equal(publicSeed.tips.length,26)
-sql.prepare('INSERT INTO party_tips_config(id,config,revision) VALUES(1,?,1)').run(JSON.stringify({enabled:true,tips:[{...tip,title:'Eigen tip'}]}))
+const snapshot=await readPartyTipsConfig(env as any,true)
+assert.deepEqual(snapshot.tips.map(t=>t.id),starters.map(t=>t.id))
+const persisted=sql.prepare('SELECT config,revision FROM party_tips_config WHERE id=1').get() as {config:string;revision:number}
+assert.equal(persisted.revision,0)
+assert.deepEqual(JSON.parse(persisted.config).tips.map((t:{id:string})=>t.id),starters.map(t=>t.id))
+sql.prepare('UPDATE party_tips_config SET config=?,revision=1 WHERE id=1').run(JSON.stringify({enabled:true,tips:[{...tip,title:'Eigen tip'}]}))
 const existing=await (await partyTipsRoutes.request('/public/test',{},env)).json()
 assert.deepEqual(existing,{tips:[{id:tip.id,title:'Eigen tip',body:tip.body,image:tip.image}]})
 const customOld={...starters[14],title:'Zelf aangepaste microfoontip'}
@@ -68,9 +73,16 @@ assert.deepEqual(orderWeddingStarterTips(reversed).map(t=>t.id),[starters[0].id,
 sql.prepare('UPDATE party_tips_config SET config=?,revision=4 WHERE id=1').run(JSON.stringify({enabled:true,tips:reversed,starterVersion:1}))
 const sorted=await (await partyTipsRoutes.request('/public/test',{},env)).json() as {tips:{id:string}[]}
 assert.deepEqual(sorted.tips.map(t=>t.id),[starters[0].id,tip.id,starters[13].id,starters[25].id])
+const savedOrder=await readPartyTipsConfig(env as any,true)
+assert.equal(savedOrder.revision,5)
+assert.equal(savedOrder.starterVersion,WEDDING_STARTER_VERSION)
+assert.deepEqual(savedOrder.tips.map(t=>t.id),sorted.tips.map(t=>t.id))
+const dbOrder=sql.prepare('SELECT config FROM party_tips_config WHERE id=1').get() as {config:string}
+assert.deepEqual(JSON.parse(dbOrder.config).tips.map((t:{id:string})=>t.id),sorted.tips.map(t=>t.id))
 sql.prepare('UPDATE party_tips_config SET config=?,revision=5 WHERE id=1').run(JSON.stringify({enabled:true,tips:reversed,starterVersion:WEDDING_STARTER_VERSION}))
 const manual=await (await partyTipsRoutes.request('/public/test',{},env)).json() as {tips:{id:string}[]}
 assert.deepEqual(manual.tips.map(t=>t.id),reversed.map(t=>t.id))
+assert.deepEqual((await readPartyTipsConfig(env as any,true)).tips.map(t=>t.id),reversed.map(t=>t.id))
 sql.prepare('UPDATE party_tips_config SET config=?,revision=6 WHERE id=1').run(JSON.stringify({enabled:false,tips:[]}))
 assert.deepEqual(await (await partyTipsRoutes.request('/public/test',{},env)).json(),{tips:[]})
 sql.close()

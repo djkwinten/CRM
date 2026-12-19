@@ -100,3 +100,8 @@ console.log(JSON.stringify({
   duplicateContactRemoved: true,
   upcomingStatusFilters: true,
 }))
+
+const partyTips = readFileSync(new URL('../src/pages/PartyTips.tsx', import.meta.url), 'utf8')
+assert(dashboard.includes('<Lightbulb size={18} />') && dashboard.includes('aria-label="Feesttips beheren"'), 'Feesttips heeft geen herkenbaar headericoon')
+assert(!partyTips.includes('Standaard trouwtips toevoegen') && !partyTips.includes('orderWeddingStarterTips'), 'De standaardtips-import mag de bestaande volgorde niet terugzetten')
+assert(partyTips.includes('Nieuwe tip') && partyTips.includes('Wijzigingen opslaan'), 'Handmatig tips beheren moet mogelijk blijven')
