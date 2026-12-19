@@ -4,6 +4,8 @@ import {
   Wifi, CheckCircle2, ChevronRight, ChevronLeft, Heart, Download, FileText,
 } from 'lucide-react'
 import { getBooking, submitQuestionnaire, getBookingPDF, getContractInfo, getVenue, suggestVenues } from '../lib/api'
+import { matchVenue, normalizeVenueText, venueQuestionnaireDefaults } from '../../../shared/venueMatching'
+import { resolveKnownVenue } from '../lib/venueLink'
 import { getContractGateState } from '../lib/contractGate'
 import { Booking } from '../types/booking'
 import { format, parseISO } from 'date-fns'
@@ -28,7 +30,7 @@ function Input({ value, onChange, placeholder, type = 'text', required }: {
 }) {
   return (
     <input type={type} required={required} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}
-      className="w-full bg-gray-50 border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-4 py-3 focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 transition-all" />
+      className="w-full bg-gray-50 border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-4 py-3 focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 transition-all" />
   )
 }
 
@@ -37,14 +39,14 @@ function Textarea({ value, onChange, placeholder, rows = 3 }: {
 }) {
   return (
     <textarea value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} rows={rows}
-      className="w-full bg-gray-50 border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-4 py-3 focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 transition-all resize-none" />
+      className="w-full bg-gray-50 border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-4 py-3 focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 transition-all resize-none" />
   )
 }
 
 function Select({ value, onChange, children }: { value: string; onChange: (v: string) => void; children: React.ReactNode }) {
   return (
     <select value={value} onChange={e => onChange(e.target.value)}
-      className="w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-4 py-3 focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 transition-all">
+      className="w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-4 py-3 focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 transition-all">
       {children}
     </select>
   )
@@ -414,7 +416,7 @@ function KeuzeSelect({ opties, value, onChange }: {
             onClick={() => onChange(buildKeuze(opt, opt === 'Anders' ? vrij : ''))}
             className={`px-3 py-1.5 rounded-full border text-xs font-medium transition-all ${
               keuze === opt
-                ? 'border-[#007AFF] bg-[#007AFF] text-white'
+                ? 'border-[#064C3D] bg-[#064C3D] text-white'
                 : 'border-gray-200 bg-gray-50 text-gray-600 hover:border-gray-300'
             }`}>
             {opt}
@@ -425,7 +427,7 @@ function KeuzeSelect({ opties, value, onChange }: {
         <input type="text" value={vrij}
           onChange={e => onChange(buildKeuze('Anders', e.target.value))}
           placeholder="Beschrijf het moment..."
-          className="w-full bg-gray-50 border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 transition-all" />
+          className="w-full bg-gray-50 border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 transition-all" />
       )}
     </div>
   )
@@ -442,7 +444,7 @@ function PlanningRow({ emoji, label, value, onChange }: {
       <div className="flex items-center gap-2">
         {!isNA && (
           <select value={value} onChange={e => onChange(e.target.value)}
-            className="bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2 focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 text-sm font-mono transition-all w-28">
+            className="bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2 focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 text-sm font-mono transition-all w-28">
             <option value="">— uur —</option>
             {TIME_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
           </select>
@@ -530,7 +532,7 @@ function StepPlanning({ form, setForm, isTrouw }: { form: FormState; setForm: (u
               <div className="flex flex-col gap-1">
                 <label className="text-[10px] text-gray-400">Start</label>
                 <select value={form.uur_receptie || ''} onChange={e => setForm({ uur_receptie: e.target.value })}
-                  className="bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2 focus:outline-none focus:border-[#007AFF] text-sm font-mono transition-all w-28">
+                  className="bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2 focus:outline-none focus:border-[#064C3D] text-sm font-mono transition-all w-28">
                   <option value="">— uur —</option>
                   {TIME_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
                 </select>
@@ -538,7 +540,7 @@ function StepPlanning({ form, setForm, isTrouw }: { form: FormState; setForm: (u
               <div className="flex flex-col gap-1">
                 <label className="text-[10px] text-gray-400">Einde</label>
                 <select value={form.uur_receptie_einde || ''} onChange={e => setForm({ uur_receptie_einde: e.target.value })}
-                  className="bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2 focus:outline-none focus:border-[#007AFF] text-sm font-mono transition-all w-28">
+                  className="bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2 focus:outline-none focus:border-[#064C3D] text-sm font-mono transition-all w-28">
                   <option value="">— uur —</option>
                   {TIME_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
                 </select>
@@ -595,7 +597,7 @@ function StepPlanning({ form, setForm, isTrouw }: { form: FormState; setForm: (u
               value={m.label}
               onChange={e => updateExtra(i, 'label', e.target.value)}
               placeholder="Omschrijving..."
-              className="flex-1 bg-gray-50 border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 transition-all"
+              className="flex-1 bg-gray-50 border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 transition-all"
             />
             <select value={m.uur} onChange={e => updateExtra(i, 'uur', e.target.value)}
               className="bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2 text-sm font-mono transition-all w-28">
@@ -626,7 +628,7 @@ function StepPlanning({ form, setForm, isTrouw }: { form: FormState; setForm: (u
                   <button type="button"
                     onClick={() => togglePreset(key, emoji, label)}
                     className={`w-5 h-5 rounded border-2 flex items-center justify-center flex-shrink-0 transition-all ${
-                      active ? 'border-[#007AFF] bg-[#007AFF]' : 'border-gray-300 bg-white'
+                      active ? 'border-[#064C3D] bg-[#064C3D]' : 'border-gray-300 bg-white'
                     }`}>
                     {active && <CheckCircle2 size={12} className="text-white" />}
                   </button>
@@ -658,7 +660,7 @@ function StepPlanning({ form, setForm, isTrouw }: { form: FormState; setForm: (u
                 <div className="flex items-center gap-3">
                   <button type="button"
                     onClick={() => saveAll([...allMomenten, { label: 'Extra Speech', uur: '', preset: true, wie: '' }])}
-                    className="w-5 h-5 rounded border-2 border-dashed border-gray-300 flex items-center justify-center flex-shrink-0 hover:border-[#007AFF] transition-all text-gray-400 hover:text-[#007AFF] text-xs font-bold">
+                    className="w-5 h-5 rounded border-2 border-dashed border-gray-300 flex items-center justify-center flex-shrink-0 hover:border-[#064C3D] transition-all text-gray-400 hover:text-[#064C3D] text-xs font-bold">
                     +
                   </button>
                   <span className="text-base flex-shrink-0">🎤</span>
@@ -680,7 +682,7 @@ function StepPlanning({ form, setForm, isTrouw }: { form: FormState; setForm: (u
                       <input type="text" value={sp.wie || ''}
                         onChange={e => saveAll(allMomenten.map((m, idx) => idx === spIdx ? { ...m, wie: e.target.value } : m))}
                         placeholder="Wie geeft de speech? (bijv. Getuige, Vader bruid...)"
-                        className="w-full bg-white border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 transition-all" />
+                        className="w-full bg-white border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 transition-all" />
                       <KeuzeSelect opties={EXTRA_SPEECH_OPTIES} value={sp.uur}
                         onChange={v => saveAll(allMomenten.map((m, idx) => idx === spIdx ? { ...m, uur: v } : m))} />
                     </div>
@@ -694,7 +696,7 @@ function StepPlanning({ form, setForm, isTrouw }: { form: FormState; setForm: (u
 
       {/* Vrij extra moment toevoegen */}
       <button type="button" onClick={addExtra}
-        className="flex items-center gap-2 text-sm font-medium text-[#007AFF] hover:text-[#0066CC] px-3 py-2 rounded-xl border border-[#007AFF]/30 hover:border-[#007AFF]/60 bg-[#007AFF]/05 transition-all">
+        className="flex items-center gap-2 text-sm font-medium text-[#064C3D] hover:text-[#043B30] px-3 py-2 rounded-xl border border-[#064C3D]/30 hover:border-[#064C3D]/60 bg-[#064C3D]/05 transition-all">
         + Ander moment toevoegen
       </button>
     </div>
@@ -744,7 +746,7 @@ function GenreSelector({ label, sublabel, pillsValue, onPillsChange, extraValue,
           <button key={g} type="button" onClick={() => toggle(g)}
             className={`px-3 py-1.5 rounded-full border text-xs font-medium transition-all ${
               selected.includes(g)
-                ? 'border-[#007AFF] bg-[#007AFF] text-white'
+                ? 'border-[#064C3D] bg-[#064C3D] text-white'
                 : 'border-gray-200 bg-gray-50 text-gray-600 hover:border-gray-300'
             }`}>
             {g}
@@ -753,7 +755,7 @@ function GenreSelector({ label, sublabel, pillsValue, onPillsChange, extraValue,
       </div>
       <input type="text" value={extraValue} onChange={e => onExtraChange(e.target.value)}
         placeholder="Andere genres of opmerkingen..."
-        className="mt-2 w-full bg-gray-50 border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 transition-all" />
+        className="mt-2 w-full bg-gray-50 border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 transition-all" />
     </div>
   )
 }
@@ -864,7 +866,7 @@ function StepMuziek({ form, setForm, isTrouw }: { form: FormState; setForm: (u: 
               onClick={() => setForm({ muziek_receptie: form.muziek_receptie === opt ? '' : opt })}
               className={`px-3 py-1.5 rounded-full border text-xs font-medium transition-all ${
                 form.muziek_receptie === opt
-                  ? 'border-[#007AFF] bg-[#007AFF] text-white'
+                  ? 'border-[#064C3D] bg-[#064C3D] text-white'
                   : 'border-gray-200 bg-gray-50 text-gray-600 hover:border-gray-300'
               }`}>
               {opt}
@@ -882,7 +884,7 @@ function StepMuziek({ form, setForm, isTrouw }: { form: FormState; setForm: (u: 
               onClick={() => setForm({ muziek_diner: form.muziek_diner === opt ? '' : opt })}
               className={`px-3 py-1.5 rounded-full border text-xs font-medium transition-all ${
                 form.muziek_diner === opt
-                  ? 'border-[#007AFF] bg-[#007AFF] text-white'
+                  ? 'border-[#064C3D] bg-[#064C3D] text-white'
                   : 'border-gray-200 bg-gray-50 text-gray-600 hover:border-gray-300'
               }`}>
               {opt}
@@ -899,7 +901,7 @@ function StepMuziek({ form, setForm, isTrouw }: { form: FormState; setForm: (u: 
               onClick={() => setForm({ verzoeknummers: opt })}
               className={`py-2.5 px-3 rounded-xl border-2 text-sm font-medium transition-all ${
                 (form.verzoeknummers || 'Ja') === opt
-                  ? 'border-[#007AFF] bg-[#007AFF]/08 text-[#007AFF]'
+                  ? 'border-[#064C3D] bg-[#064C3D]/08 text-[#064C3D]'
                   : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300'
               }`}>
               {opt}
@@ -1146,7 +1148,7 @@ function StepMuziek({ form, setForm, isTrouw }: { form: FormState; setForm: (u: 
                   <button key={key} type="button" onClick={toggle}
                     className={`px-3 py-2 rounded-full border text-xs font-medium transition-all ${
                       actief
-                        ? 'border-[#007AFF] bg-[#007AFF] text-white'
+                        ? 'border-[#064C3D] bg-[#064C3D] text-white'
                         : 'border-gray-200 bg-gray-50 text-gray-600 hover:border-gray-300'
                     }`}>
                     {label}
@@ -1170,7 +1172,7 @@ function StepMuziek({ form, setForm, isTrouw }: { form: FormState; setForm: (u: 
             return (
               <div className="space-y-2">
                 <label className="flex items-center gap-3 cursor-pointer">
-                  <div className={`w-5 h-5 rounded border-2 flex items-center justify-center flex-shrink-0 transition-all ${checked ? 'border-[#007AFF] bg-[#007AFF]' : 'border-gray-300 bg-white'}`}
+                  <div className={`w-5 h-5 rounded border-2 flex items-center justify-center flex-shrink-0 transition-all ${checked ? 'border-[#064C3D] bg-[#064C3D]' : 'border-gray-300 bg-white'}`}
                     onClick={() => setForm({ openingsdans_nummer: checked ? '' : '__checked__' })}>
                     {checked && <CheckCircle2 size={12} className="text-white" />}
                   </div>
@@ -1201,7 +1203,7 @@ function StepMuziek({ form, setForm, isTrouw }: { form: FormState; setForm: (u: 
               <button type="button" onClick={() => setShowFormulaUpgrade(false)} className="flex-1 rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-600">
                 Annuleren
               </button>
-              <button type="button" onClick={confirmFormulaUpgrade} className="flex-1 rounded-xl bg-[#007AFF] px-4 py-2.5 text-sm font-semibold text-white">
+              <button type="button" onClick={confirmFormulaUpgrade} className="flex-1 rounded-xl bg-[#064C3D] px-4 py-2.5 text-sm font-semibold text-white">
                 Formule aanpassen
               </button>
             </div>
@@ -1355,60 +1357,46 @@ function StepZaal({ form, setForm }: { form: FormState; setForm: (u: Partial<For
   useEffect(() => {
     const q = form.locatie_naam?.trim() || ''
     if (q.length < 2) { setVenueSuggestions([]); return }
+    let cancelled = false
     const timer = setTimeout(async () => {
-      try { setVenueSuggestions(await suggestVenues(q)) } catch { setVenueSuggestions([]) }
+      try { const results = await suggestVenues(q); if (!cancelled) setVenueSuggestions(results) } catch { if (!cancelled) setVenueSuggestions([]) }
     }, 250)
-    return () => clearTimeout(timer)
+    return () => { cancelled = true; clearTimeout(timer) }
   }, [form.locatie_naam])
 
-  const composeVenueContact = (venue: Awaited<ReturnType<typeof getVenue>>) => {
-    if (!venue) return ''
-    const lines = []
-    if (venue.contact_naam) lines.push(venue.contact_naam)
-    const details = [venue.contact_telefoon, venue.contact_email].filter(Boolean).join(' · ')
-    if (details) lines.push(details)
-    return lines.join(' — ')
-  }
+  const latestForm = useRef(form)
+  latestForm.current = form
 
-  const composeVenueLimit = (venue: Awaited<ReturnType<typeof getVenue>>) => {
-    if (!venue) return ''
-    const parts = []
-    if (venue.geluidsbeperking_db) parts.push(`Geluidslimiet: ${venue.geluidsbeperking_db} dB`)
-    else if (venue.geluidsbeperking) parts.push('Er is een geluidsbeperking van toepassing')
-    if (venue.notities) parts.push(venue.notities)
-    return parts.join(' · ')
-  }
-
-  const applyVenue = async (venueId: number) => {
+  const applyVenue = async (venueId: number, explicit = false) => {
+    const before = latestForm.current
     try {
       const venue = await getVenue(venueId)
-      if (!venue) return
-      const contact = composeVenueContact(venue)
-      const limit = composeVenueLimit(venue)
+      if (!venue || latestForm.current !== before) return
+      if (!explicit && !matchVenue(before, [venue])) return
+      // A deliberately selected different venue must not inherit the previous venue's logistics.
+      const changed = normalizeVenueText(before.locatie_naam) !== normalizeVenueText(venue.naam)
+        || (!!before.locatie_adres && !!venue.adres && normalizeVenueText(before.locatie_adres) !== normalizeVenueText(venue.adres))
+      if (explicit && changed && (before.locatie_adres || before.zaal_contact || before.parkeren_info || before.wifi_code)
+        && !confirm('Andere zaal kiezen? De huidige locatiegegevens worden vervangen door de gegevens van deze zaal.')) return
+      const reset = explicit && changed ? { locatie_adres: '', zaal_contact: '', geluidsbeperking_info: '', wifi_code: '', parkeren_info: '', gelijkvloers: undefined } : {}
+      const source = { ...before, ...reset }
       setForm({
+        ...reset,
         locatie_naam: venue.naam,
-        locatie_adres: venue.adres || form.locatie_adres,
-        zaal_contact: contact || form.zaal_contact,
-        geluidsbeperking_info: limit || form.geluidsbeperking_info,
-        wifi_code: venue.wifi_code || form.wifi_code,
-        parkeren_info: venue.parkeren_info || form.parkeren_info,
-        gelijkvloers: venue.gelijkvloers ?? form.gelijkvloers,
-      })
-      setVenueAutofillNotice('Zaalgegevens automatisch ingevuld. Je kan alles nog aanpassen indien nodig.')
+        venue_id: venue.id,
+        ...venueQuestionnaireDefaults(source, { ...venue }, changed),
+      } as Partial<FormState>)
+      setVenueAutofillNotice('Gekende zaalgegevens zijn ingevuld. Pas ze gerust aan als iets gewijzigd is.')
       setTimeout(() => setVenueAutofillNotice(null), 5000)
-    } catch { /* geen zaalgegevens gevonden */ }
+    } catch { /* Handmatig invullen blijft mogelijk. */ }
   }
 
   const handleVenueNameChange = (value: string) => {
-    setForm({ locatie_naam: value })
-    const match = venueSuggestions.find(v => v.naam.toLowerCase() === value.trim().toLowerCase())
-    if (match) void applyVenue(match.id)
+    setForm({ locatie_naam: value, venue_id: null })
   }
 
   const handleVenueBlur = () => {
-    const value = form.locatie_naam?.trim().toLowerCase()
-    if (!value) return
-    const match = venueSuggestions.find(v => v.naam.toLowerCase() === value)
+    const match = matchVenue(form, venueSuggestions)
     if (match) void applyVenue(match.id)
   }
 
@@ -1452,7 +1440,7 @@ function StepZaal({ form, setForm }: { form: FormState; setForm: (u: Partial<For
           onChange={e => handleVenueNameChange(e.target.value)}
           onBlur={handleVenueBlur}
           placeholder="Feestzaal De Roos"
-          className="w-full bg-gray-50 border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-4 py-3 focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 transition-all"
+          className="w-full bg-gray-50 border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-4 py-3 focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 transition-all"
         />
         <datalist id="venue-suggestions">
           {venueSuggestions.map(venue => <option key={venue.id} value={venue.naam}>{venue.adres || ''}</option>)}
@@ -1460,14 +1448,14 @@ function StepZaal({ form, setForm }: { form: FormState; setForm: (u: Partial<For
         {venueSuggestions.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-2">
             {venueSuggestions.slice(0, 4).map(venue => (
-              <button key={venue.id} type="button" onClick={() => void applyVenue(venue.id)}
+              <button key={venue.id} type="button" onClick={() => void applyVenue(venue.id, true)}
                 className="text-xs px-3 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-100 transition-colors">
-                {venue.naam}
+                {venue.naam}{venue.adres && <span className="block text-[11px] text-blue-600">{venue.adres}</span>}
               </button>
             ))}
           </div>
         )}
-        {venueAutofillNotice && <p className="text-xs text-green-700 bg-green-50 border border-green-100 rounded-xl px-3 py-2 mt-2">{venueAutofillNotice}</p>}
+        {(venueAutofillNotice || form.venue_id) && <p className="text-xs text-green-700 bg-green-50 border border-green-100 rounded-xl px-3 py-2 mt-2">{venueAutofillNotice || "Gekende zaal – beschikbare gegevens zijn al ingevuld."}</p>}
       </FormField>
 
       <FormField label="Adres van de Zaal" sublabel="Straat, nummer, postcode en gemeente">
@@ -1549,7 +1537,7 @@ function StepZaal({ form, setForm }: { form: FormState; setForm: (u: Partial<For
               onClick={() => setForm({ gelijkvloers: 1 })}
               className={`py-3 rounded-xl border-2 text-sm font-medium transition-all ${
                 (form.gelijkvloers ?? 1) === 1
-                  ? 'border-[#007AFF] bg-[#007AFF]/08 text-[#007AFF]'
+                  ? 'border-[#064C3D] bg-[#064C3D]/08 text-[#064C3D]'
                   : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300'
               }`}>
               🏠 Gelijkvloers
@@ -1558,7 +1546,7 @@ function StepZaal({ form, setForm }: { form: FormState; setForm: (u: Partial<For
               onClick={() => setForm({ gelijkvloers: 0 })}
               className={`py-3 rounded-xl border-2 text-sm font-medium transition-all ${
                 form.gelijkvloers === 0
-                  ? 'border-[#007AFF] bg-[#007AFF]/08 text-[#007AFF]'
+                  ? 'border-[#064C3D] bg-[#064C3D]/08 text-[#064C3D]'
                   : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300'
               }`}>
               🏢 Verdieping / Lift
@@ -1592,7 +1580,7 @@ function StepExtras({ form, setForm }: { form: FormState; setForm: (u: Partial<F
                 }`}>
                 <span className="text-xl flex-shrink-0">{item.emoji}</span>
                 <span className={`font-semibold text-sm flex-1 ${active ? 'text-gray-900' : 'text-gray-500'}`}>{item.label}</span>
-                {active && <CheckCircle2 size={16} className="text-[#007AFF] flex-shrink-0" />}
+                {active && <CheckCircle2 size={16} className="text-[#064C3D] flex-shrink-0" />}
               </button>
             )
           })}
@@ -1625,7 +1613,7 @@ function StepExtras({ form, setForm }: { form: FormState; setForm: (u: Partial<F
                     <a href={'aanvraagLink' in extra ? extra.aanvraagLink : '#'}
                       target="_blank" rel="noopener noreferrer"
                       onClick={e => e.stopPropagation()}
-                      className="text-xs font-medium text-[#007AFF] bg-blue-50 border border-blue-200 px-2 py-1 rounded-lg hover:bg-blue-100 transition-colors">
+                      className="text-xs font-medium text-[#064C3D] bg-blue-50 border border-blue-200 px-2 py-1 rounded-lg hover:bg-blue-100 transition-colors">
                       Op aanvraag →
                     </a>
                   ) : (
@@ -1633,7 +1621,7 @@ function StepExtras({ form, setForm }: { form: FormState; setForm: (u: Partial<F
                       <span className={`text-sm font-bold ${active ? 'text-gray-900' : 'text-gray-400'}`}>
                         + € {extra.prijs}
                       </span>
-                      {active && <CheckCircle2 size={16} className="text-[#007AFF]" />}
+                      {active && <CheckCircle2 size={16} className="text-[#064C3D]" />}
                     </>
                   )}
                 </div>
@@ -1690,7 +1678,7 @@ function StepBevestiging({ form, setForm, gdprAccepted, setGdprAccepted, questio
             onChange={e => setForm({ opmerkingen: e.target.value })}
             placeholder="Optioneel — stel gerust uw vragen of geef aanvullende informatie..."
             rows={4}
-            className="w-full bg-gray-50 border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-4 py-3 focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 transition-all resize-none"
+            className="w-full bg-gray-50 border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-4 py-3 focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 transition-all resize-none"
           />
         </div>
 
@@ -1726,7 +1714,7 @@ function StepBevestiging({ form, setForm, gdprAccepted, setGdprAccepted, questio
             type="checkbox"
             checked={gdprAccepted}
             onChange={e => setGdprAccepted(e.target.checked)}
-            className="mt-0.5 w-4 h-4 accent-[#007AFF]"
+            className="mt-0.5 w-4 h-4 accent-[#064C3D]"
           />
           <span className="text-sm text-gray-600 leading-relaxed">
             Ik bevestig dat de ingevulde informatie correct is en gebruikt mag worden om mijn event voor te bereiden. Ik begrijp dat ik deze vragenlijst later nog kan aanpassen via dezelfde link.
@@ -1757,7 +1745,7 @@ function StepBevestiging({ form, setForm, gdprAccepted, setGdprAccepted, questio
       {/* Contract samenvatting */}
       <div className="border border-gray-200 rounded-2xl overflow-hidden">
         {/* Header */}
-        <div className="bg-[#007AFF] px-4 py-3">
+        <div className="bg-[#064C3D] px-4 py-3">
           <p className="text-white font-bold text-sm">📄 OVEREENKOMST DJ KWINTEN</p>
           <p className="text-white/70 text-xs mt-0.5">Lees aandachtig voor u akkoord gaat</p>
         </div>
@@ -1766,7 +1754,7 @@ function StepBevestiging({ form, setForm, gdprAccepted, setGdprAccepted, questio
           {/* Partijen */}
           <div className="grid grid-cols-2 gap-3">
             <div className="bg-blue-50 rounded-xl p-3">
-              <p className="text-xs font-bold text-[#007AFF] mb-1">DJ</p>
+              <p className="text-xs font-bold text-[#064C3D] mb-1">DJ</p>
               <p className="text-xs text-gray-700 font-medium">{DJ_INFO.naam}</p>
               <p className="text-xs text-gray-500">{DJ_INFO.adres}</p>
               <p className="text-xs text-gray-500">{DJ_INFO.telefoon}</p>
@@ -1878,7 +1866,7 @@ function StepBevestiging({ form, setForm, gdprAccepted, setGdprAccepted, questio
               </>
             )}
             <div className="border-t border-gray-100 pt-1.5 space-y-1.5 mt-1">
-              <div className="flex justify-between text-xs"><span className="text-gray-500">Voorschot (reservatie)</span><span className="font-bold text-[#007AFF]">€ 100,00</span></div>
+              <div className="flex justify-between text-xs"><span className="text-gray-500">Voorschot (reservatie)</span><span className="font-bold text-[#064C3D]">€ 100,00</span></div>
               <div className="flex justify-between text-xs"><span className="text-gray-500">Betaling voorschot</span><span className="text-gray-700">Via Billit factuur (QR-code)</span></div>
               <div className="flex justify-between text-xs"><span className="text-gray-500">Restbedrag</span><span className="text-gray-700">Cash op dag of binnen de 14 dagen na het feest</span></div>
             </div>
@@ -1907,7 +1895,7 @@ function StepBevestiging({ form, setForm, gdprAccepted, setGdprAccepted, questio
           onChange={e => setForm({ opmerkingen: e.target.value })}
           placeholder="Optioneel — stel gerust uw vragen of geef aanvullende informatie..."
           rows={3}
-          className="w-full bg-gray-50 border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-4 py-3 focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 transition-all resize-none"
+          className="w-full bg-gray-50 border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-4 py-3 focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 transition-all resize-none"
         />
       </div>
 
@@ -1944,7 +1932,7 @@ function StepBevestiging({ form, setForm, gdprAccepted, setGdprAccepted, questio
         <p className="text-xs font-medium text-gray-500 mb-2">🔒 Privacy (GDPR)</p>
         <p className="text-xs text-gray-500 leading-relaxed">
           Ik ga akkoord met de verwerking van mijn persoonsgegevens (naam, e-mail, telefoon) voor de organisatie van dit feest, conform de{' '}
-          <span className="text-[#007AFF]">privacywetgeving (GDPR/AVG)</span>.
+          <span className="text-[#064C3D]">privacywetgeving (GDPR/AVG)</span>.
           Gegevens worden uitsluitend gebruikt door de DJ en niet gedeeld met derden.
         </p>
       </div>
@@ -2026,12 +2014,12 @@ function CustomerPortal({ booking, onFillForm }: { booking: Booking; onFillForm:
   }
 
   return (
-    <div className="min-h-screen bg-[#F2F2F7]">
+    <div className="min-h-screen bg-[#F8F7F2]">
       {/* Gradient header */}
       <div className={`px-4 pb-10 pt-10 safe-top ${
         isTrouw
           ? 'bg-gradient-to-r from-pink-500 via-rose-400 to-pink-400'
-          : 'bg-gradient-to-r from-[#007AFF] via-[#5856D6] to-[#AF52DE]'
+          : 'bg-gradient-to-r from-[#064C3D] via-[#126C59] to-[#064C3D]'
       }`}>
         <div className="max-w-lg mx-auto text-center">
           <div className="text-5xl mb-3">{isTrouw ? '💍' : '🎉'}</div>
@@ -2080,7 +2068,7 @@ function CustomerPortal({ booking, onFillForm }: { booking: Booking; onFillForm:
                 <button
                   onClick={() => booking.contract_pdf ? openBase64PDF(booking.contract_pdf) : openPDFOnDemand('contract')}
                   disabled={pdfLoading === 'contract'}
-                  className="flex items-center gap-1.5 text-xs font-medium text-[#007AFF] bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-lg hover:bg-blue-100 transition-colors disabled:opacity-60">
+                  className="flex items-center gap-1.5 text-xs font-medium text-[#064C3D] bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-lg hover:bg-blue-100 transition-colors disabled:opacity-60">
                   <FileText size={12} /> {pdfLoading === 'contract' ? '...' : 'PDF'}
                 </button>
               )}
@@ -2103,7 +2091,7 @@ function CustomerPortal({ booking, onFillForm }: { booking: Booking; onFillForm:
                 <button
                   onClick={() => booking.billit_factuur_pdf ? openBase64PDF(booking.billit_factuur_pdf) : openPDFOnDemand('factuur')}
                   disabled={pdfLoading === 'factuur'}
-                  className="flex items-center gap-1.5 text-xs font-medium text-[#007AFF] bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-lg hover:bg-blue-100 transition-colors disabled:opacity-60">
+                  className="flex items-center gap-1.5 text-xs font-medium text-[#064C3D] bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-lg hover:bg-blue-100 transition-colors disabled:opacity-60">
                   <Download size={12} /> {pdfLoading === 'factuur' ? '...' : 'Factuur'}
                 </button>
               )}
@@ -2121,7 +2109,7 @@ function CustomerPortal({ booking, onFillForm }: { booking: Booking; onFillForm:
           className={`w-full flex items-center justify-between gap-3 p-5 rounded-2xl border-2 transition-all text-left shadow-[0_1px_3px_rgba(0,0,0,0.08),0_4px_16px_rgba(0,0,0,0.04)] ${
             booking.status_vragenlijst
               ? 'bg-white border-gray-200 hover:border-gray-300 text-gray-900'
-              : 'bg-[#007AFF] border-[#007AFF] text-white hover:bg-[#0066CC] hover:border-[#0066CC]'
+              : 'bg-[#064C3D] border-[#064C3D] text-white hover:bg-[#043B30] hover:border-[#043B30]'
           }`}>
           <div>
             <div className="font-bold text-base">
@@ -2250,8 +2238,8 @@ export function CustomerForm() {
             adres_organisator: ci.klant_adres || data.adres_organisator,
             type_feest: (ci.event_type || data.type_feest) as Booking['type_feest'],
             feest_datum: ci.event_datum || data.feest_datum,
-            locatie_naam: ci.locatie_naam || data.locatie_naam,
-            locatie_adres: ci.locatie_adres || data.locatie_adres,
+            locatie_naam: data.locatie_naam || ci.locatie_naam,
+            locatie_adres: data.locatie_adres || ci.locatie_adres,
             aantal_gasten: ci.aantal_gasten ?? data.aantal_gasten,
             uur_dansfeest: ci.uur_dansfeest || data.uur_dansfeest,
             speakers_aanwezig: ci.geluid_voorzien,
@@ -2267,15 +2255,20 @@ export function CustomerForm() {
         }
       }
 
-      // Try to restore from LocalStorage first
+      // Restore existing answers first; known venue details only fill gaps.
       const saved = loadFromStorage(ref)
-      if (saved && Object.keys(saved).length > 5) {
-        // Merge: use saved data on top of DB + contract info data
-        setForm({ ...data, ...contractPatch, ...saved })
+      const restored = !!saved && Object.keys(saved).length > 5
+      const initial: FormState = { ...data, ...contractPatch, ...(restored ? saved : {}) }
+      try {
+        const venue = await resolveKnownVenue(initial)
+        if (venue) {
+          Object.assign(initial, venueQuestionnaireDefaults(initial, { ...venue }, !restored && !data.status_vragenlijst), { venue_id: venue.id })
+        }
+      } catch { /* A missing venue must never block the questionnaire. */ }
+      setForm(initial)
+      if (restored) {
         setAutoSaveStatus('restored')
         setTimeout(() => setAutoSaveStatus('idle'), 4000)
-      } else {
-        setForm({ ...data, ...contractPatch })
       }
       setLoading(false)
     }).catch(() => {
@@ -2357,13 +2350,13 @@ export function CustomerForm() {
   }
 
   if (loading) return (
-    <div className="min-h-screen bg-[#F2F2F7] flex items-center justify-center">
+    <div className="min-h-screen bg-[#F8F7F2] flex items-center justify-center">
       <div className="text-gray-400 animate-pulse">Formulier laden...</div>
     </div>
   )
 
   if (notFound) return (
-    <div className="min-h-screen bg-[#F2F2F7] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#F8F7F2] flex items-center justify-center p-4">
       <div className="text-center max-w-sm">
         <div className="text-5xl mb-4">🔍</div>
         <h2 className="text-xl font-bold text-gray-900 mb-2">Link niet gevonden</h2>
@@ -2373,18 +2366,18 @@ export function CustomerForm() {
   )
 
   if (directMode && contractBlocked && booking) return (
-    <div className="min-h-screen bg-[#F2F2F7] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#F8F7F2] flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-sm p-6 max-w-sm text-center">
         <div className="text-4xl mb-3">🔒</div>
         <h2 className="text-xl font-bold text-gray-900 mb-2">Contract Info eerst invullen</h2>
         <p className="text-sm text-gray-500 mb-5">De vragenlijst wordt pas geopend zodra alle verplichte Contract Info is ingevuld.</p>
-        <a href={booking.slug ? `/event/${booking.slug}` : '/'} className="inline-flex bg-[#007AFF] text-white px-4 py-2.5 rounded-xl font-semibold text-sm">Naar klantpagina</a>
+        <a href={booking.slug ? `/event/${booking.slug}` : '/'} className="inline-flex bg-[#064C3D] text-white px-4 py-2.5 rounded-xl font-semibold text-sm">Naar klantpagina</a>
       </div>
     </div>
   )
 
   if (submitted) return (
-    <div className="min-h-screen bg-[#F2F2F7] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#F8F7F2] flex items-center justify-center p-4">
       <div className="text-center max-w-md">
         <div className="text-6xl mb-6 animate-bounce">🎉</div>
         <h2 className="text-3xl font-black text-gray-900 mb-3">Bedankt!</h2>
@@ -2396,7 +2389,7 @@ export function CustomerForm() {
         </p>
         <button
           onClick={() => { setSubmitted(false); setPortalView(true) }}
-          className="bg-[#007AFF] hover:bg-[#0066CC] text-white font-semibold px-6 py-3 rounded-xl transition-colors text-sm">
+          className="bg-[#064C3D] hover:bg-[#043B30] text-white font-semibold px-6 py-3 rounded-xl transition-colors text-sm">
           Terug naar klantenpagina →
         </button>
       </div>
@@ -2421,7 +2414,7 @@ export function CustomerForm() {
                     onClick={() => setFeedbackVragenlijst(opt)}
                     className={`px-3 py-1.5 rounded-full text-sm font-medium border transition-all ${
                       feedbackVragenlijst === opt
-                        ? 'bg-[#007AFF] text-white border-[#007AFF]'
+                        ? 'bg-[#064C3D] text-white border-[#064C3D]'
                         : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-gray-300'
                     }`}
                   >{opt}</button>
@@ -2439,7 +2432,7 @@ export function CustomerForm() {
                     onClick={() => { setFeedbackHerkomst(opt.label); if (!opt.detail) setFeedbackHerkomstDetail('') }}
                     className={`px-3 py-1.5 rounded-full text-sm font-medium border transition-all ${
                       feedbackHerkomst === opt.label
-                        ? 'bg-[#007AFF] text-white border-[#007AFF]'
+                        ? 'bg-[#064C3D] text-white border-[#064C3D]'
                         : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-gray-300'
                     }`}
                   >{opt.label}</button>
@@ -2453,7 +2446,7 @@ export function CustomerForm() {
                     placeholder={selected.placeholder}
                     value={feedbackHerkomstDetail}
                     onChange={e => setFeedbackHerkomstDetail(e.target.value)}
-                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 transition-all mt-1"
+                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 transition-all mt-1"
                     autoFocus
                   />
                 ) : null
@@ -2494,13 +2487,13 @@ export function CustomerForm() {
     : ''
 
   return (
-    <div className="min-h-screen bg-[#F2F2F7]">
+    <div className="min-h-screen bg-[#F8F7F2]">
       {/* Header */}
       <header className="sticky top-0 z-40">
         <div className={`px-4 pb-4 safe-top ${
           isTrouw
             ? 'bg-gradient-to-r from-pink-500 via-rose-400 to-pink-400'
-            : 'bg-gradient-to-r from-[#007AFF] via-[#5856D6] to-[#AF52DE]'
+            : 'bg-gradient-to-r from-[#064C3D] via-[#126C59] to-[#064C3D]'
         }`}>
           <div className="max-w-2xl mx-auto pt-4">
             <div className="flex items-center gap-3 mb-3">
@@ -2544,7 +2537,7 @@ export function CustomerForm() {
       <main className="max-w-2xl mx-auto px-4 py-6 pb-24">
         {/* Step title */}
         <div className="mb-6">
-          <div className="text-xs font-medium text-[#007AFF] uppercase tracking-wider mb-1">
+          <div className="text-xs font-medium text-[#064C3D] uppercase tracking-wider mb-1">
             Stap {step + 1} van {totalSteps}
           </div>
           <h2 className="text-2xl font-black text-gray-900">{steps[step]}</h2>
@@ -2590,7 +2583,7 @@ export function CustomerForm() {
 
           {step < totalSteps - 1 ? (
             <button onClick={() => setStep(s => s + 1)}
-              className="flex items-center gap-2 bg-[#007AFF] hover:bg-[#0066CC] text-white px-6 py-3 rounded-xl font-semibold transition-colors">
+              className="flex items-center gap-2 bg-[#064C3D] hover:bg-[#043B30] text-white px-6 py-3 rounded-xl font-semibold transition-colors">
               Volgende <ChevronRight size={18} />
             </button>
           ) : (

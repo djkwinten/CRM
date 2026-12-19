@@ -178,9 +178,10 @@ const unconfirmedResponse = await app.fetch(new Request('https://crm.test/api/bo
 }), env)
 assert(unconfirmedResponse.ok, 'Opslag zonder formulebevestiging mislukte')
 const unconfirmed = sqlite.prepare('SELECT basisprijs, extra_prijzen, totaalprijs FROM bookings WHERE id = 2').get() as Record<string, unknown>
-assert(Number(unconfirmed.basisprijs) === 850, 'Een onbevestigde zaalintrede wijzigde de basisprijs')
-assert(JSON.parse(String(unconfirmed.extra_prijzen))._trouw_formule === 'avondfeest', 'Een onbevestigde zaalintrede wijzigde de formulecode')
-assert(Number(unconfirmed.totaalprijs) === 850, 'Een onbevestigde zaalintrede wijzigde het totaal')
+// Sinds de bestaande wijziging 213a378 handhaaft de server de benodigde formule ook zonder clientvlag.
+assert(Number(unconfirmed.basisprijs) === 950, 'Een zaalintrede zonder verouderde clientvlag vereist nog steeds de juiste basisprijs')
+assert(JSON.parse(String(unconfirmed.extra_prijzen))._trouw_formule === 'receptie_avondfeest', 'De server moet de formule bij zaalintrede afdwingen')
+assert(Number(unconfirmed.totaalprijs) === 950, 'Het totaal moet de vereiste formule volgen')
 
 for (const scenario of [
   { token: 'synthetic-early-reception-before-contract', id: 3, afterContract: 0 },
@@ -193,8 +194,8 @@ for (const scenario of [
   }), env)
   assert(response.ok, `Receptiekeuze opslaan mislukte voor scenario ${scenario.id}`)
   const stored = sqlite.prepare(`
-    SELECT basisprijs, vroeger_aanwezig_receptie, vroeger_aanwezig_receptie_na_contract, totaalprijs, contract_pdf
-    FROM bookings WHERE id = ?
+    SELECT b.basisprijs, s.early_reception AS vroeger_aanwezig_receptie, s.after_contract AS vroeger_aanwezig_receptie_na_contract, b.totaalprijs, b.contract_pdf
+    FROM bookings b JOIN booking_early_reception_settings s ON s.booking_id=b.id WHERE b.id = ?
   `).get(scenario.id) as Record<string, unknown>
   assert(Number(stored.basisprijs) === 700, 'De receptiekeuze wijzigde de basisprijs')
   assert(Number(stored.vroeger_aanwezig_receptie) === 1, 'De receptiekeuze werd niet opgeslagen')
@@ -212,7 +213,7 @@ const repeatedAfterContractResponse = await app.fetch(new Request('https://crm.t
 }), env)
 assert(repeatedAfterContractResponse.ok, 'Ongewijzigde receptiekeuze opnieuw opslaan mislukte')
 const repeatedAfterContract = sqlite.prepare(`
-  SELECT vroeger_aanwezig_receptie_na_contract, totaalprijs, contract_pdf FROM bookings WHERE id = 4
+  SELECT s.after_contract AS vroeger_aanwezig_receptie_na_contract, b.totaalprijs, b.contract_pdf FROM bookings b JOIN booking_early_reception_settings s ON s.booking_id=b.id WHERE b.id = 4
 `).get() as Record<string, unknown>
 assert(Number(repeatedAfterContract.vroeger_aanwezig_receptie_na_contract) === 1, 'De bestaande na-contractmarkering ging verloren')
 assert(Number(repeatedAfterContract.totaalprijs) === 775, 'Een herinzending telde de receptietoeslag dubbel')

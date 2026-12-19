@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { rankVenueSuggestions } from '../../../shared/venueMatching'
 import { query, queryOne, execute } from '../lib/db'
 import { createCloudVenue, deleteCloudVenue, findCloudVenue, patchCloudVenue, readCloudVenues } from '../lib/cloudVenues'
 import { readCloudBookings } from '../lib/cloudBookings'
@@ -48,7 +49,7 @@ venuesRoutes.get('/', async (c) => {
       ...v,
       booking_count: bookings.filter(b => Number(b.venue_id) === Number(v.id)).length,
     }))
-    return c.json({ venues: withCount, storage: 'r2' })
+    return c.json({ venues: withCount.map(({notities: _notes, ...rest})=>rest), storage: 'r2' })
   }
   const venues = await query<VenueRow>(c.env, `
     SELECT v.*,
@@ -56,7 +57,7 @@ venuesRoutes.get('/', async (c) => {
     FROM venues v
     ORDER BY v.naam ASC
   `)
-  return c.json({ venues })
+  return c.json({ venues: venues.map(({notities: _notes,...rest})=>rest) })
 })
 
 // ── GET /api/venues/suggest?q= — autocomplete ─────────────────────────────
@@ -66,11 +67,8 @@ venuesRoutes.get('/suggest', async (c) => {
   const q = c.req.query('q') || ''
   if (!q.trim()) return c.json({ venues: [] })
   if (!c.env.DB && c.env.STORAGE) {
-    const needle = q.trim().toLowerCase()
     const [venues, bookings] = await Promise.all([readCloudVenues(c.env), readCloudBookings(c.env)])
-    const suggestions = venues
-      .filter(v => String(v.naam || '').toLowerCase().includes(needle))
-      .slice(0, 8)
+    const suggestions = rankVenueSuggestions(q, venues)
       .map(v => ({ id: v.id!, naam: v.naam, adres: v.adres || null, booking_count: bookings.filter(b => Number(b.venue_id) === Number(v.id)).length }))
     return c.json({ venues: suggestions, storage: 'r2' })
   }
@@ -79,12 +77,9 @@ venuesRoutes.get('/suggest', async (c) => {
     `SELECT v.id, v.naam, v.adres,
        (SELECT COUNT(*) FROM bookings b WHERE b.venue_id = v.id) as booking_count
      FROM venues v
-     WHERE v.naam LIKE ?
-     ORDER BY v.naam ASC
-     LIMIT 8`,
-    [`%${q}%`]
+     ORDER BY v.naam ASC`
   )
-  return c.json({ venues })
+  return c.json({ venues: rankVenueSuggestions(q, venues) })
 })
 
 // ── GET /api/venues/:id — detail ──────────────────────────────────────────
@@ -94,7 +89,8 @@ venuesRoutes.get('/:id', async (c) => {
   if (!c.env.DB && c.env.STORAGE) {
     const [venue, bookings] = await Promise.all([findCloudVenue(c.env, id), readCloudBookings(c.env)])
     if (!venue) return c.json({ error: 'Zaal niet gevonden' }, 404)
-    return c.json({ venue: { ...venue, booking_count: bookings.filter(b => Number(b.venue_id) === Number(venue.id)).length }, storage: 'r2' })
+    const {notities: _notes,...safeVenue}=venue
+    return c.json({ venue: { ...safeVenue, booking_count: bookings.filter(b => Number(b.venue_id) === Number(venue.id)).length }, storage: 'r2' })
   }
   const venue = await queryOne<VenueRow>(c.env, `
     SELECT v.*,
@@ -103,7 +99,8 @@ venuesRoutes.get('/:id', async (c) => {
     WHERE v.id = ?
   `, [id])
   if (!venue) return c.json({ error: 'Zaal niet gevonden' }, 404)
-  return c.json({ venue })
+  const {notities: _notes,...safeVenue}=venue
+  return c.json({ venue:safeVenue })
 })
 
 // ── GET /api/venues/:id/bookings — gekoppelde boekingen ───────────────────
@@ -138,6 +135,7 @@ venuesRoutes.get('/:id/bookings', async (c) => {
 
 venuesRoutes.post('/', async (c) => {
   const body = await c.req.json()
+  delete body.notities
   if (!body.naam?.trim()) return c.json({ error: 'Naam is verplicht' }, 400)
   if (!c.env.DB && c.env.STORAGE) {
     const venue = await createCloudVenue(c.env, body)
@@ -175,7 +173,7 @@ venuesRoutes.post('/', async (c) => {
     body.gelijkvloers !== undefined ? bool(body.gelijkvloers) : 1,
     body.wifi_code ?? null,
     body.fotos ?? null,
-    body.notities ?? null,
+    null,
   ])
 
   return c.json({ success: true, id: result.lastRowId })
@@ -305,6 +303,7 @@ venuesRoutes.post('/populate', async (c) => {
 venuesRoutes.patch('/:id', async (c) => {
   const id = c.req.param('id')
   const body = await c.req.json()
+  delete body.notities
   if (!c.env.DB && c.env.STORAGE) {
     const venue = await patchCloudVenue(c.env, id, body)
     if (!venue) return c.json({ error: 'Zaal niet gevonden' }, 404)
@@ -334,7 +333,7 @@ venuesRoutes.patch('/:id', async (c) => {
   if (body.gelijkvloers !== undefined) { fields.push('gelijkvloers = ?'); values.push(bool(body.gelijkvloers)) }
   if (body.wifi_code !== undefined) { fields.push('wifi_code = ?'); values.push(body.wifi_code ?? null) }
   if (body.fotos !== undefined) { fields.push('fotos = ?'); values.push(body.fotos ?? null) }
-  if (body.notities !== undefined) { fields.push('notities = ?'); values.push(body.notities ?? null) }
+  // Private notes are managed only through the authenticated venue-media endpoint.
   if (body.afstand_km !== undefined) { fields.push('afstand_km = ?'); values.push(body.afstand_km ?? null) }
   if (body.rijtijd_min !== undefined) { fields.push('rijtijd_min = ?'); values.push(body.rijtijd_min ?? null) }
 

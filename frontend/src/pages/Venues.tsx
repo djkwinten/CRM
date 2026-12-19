@@ -1,19 +1,22 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { matchVenue, rankVenueSuggestions } from '../../../shared/venueMatching'
 import {
   ArrowLeft, Plus, RefreshCw, Building2, MapPin, Users, Phone, Mic,
   Volume2, VolumeX, Speaker, Lightbulb, Music2, Wifi,
-  Car, ChevronRight, Trash2, X, Upload, Edit2, Download, Calendar,
-  AlertTriangle, Globe, Mail
+  Car, ChevronRight, Trash2, X, Edit2, Download, Calendar,
+  AlertTriangle, Globe, Mail, Camera, FileText, LayoutGrid, Image as ImageIcon
 } from 'lucide-react'
 import {
   getVenues, getVenueBookings, createVenue, updateVenue, deleteVenue,
-  populateVenuesFromBookings
+  populateVenuesFromBookings, updateBasisInfo
 } from '../lib/api'
 import { Venue, VenueBooking } from '../types/venue'
 import { format, parseISO } from 'date-fns'
 import { nl } from 'date-fns/locale'
 import { BottomTabBar } from '../components/BottomTabBar'
+import { VenueNotes } from '../features/venue-dossier/VenueNotes'
+import { useVenueMedia, VenueMediaPanel, mediaUrl } from '../features/venue-dossier/VenueMedia'
 
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -29,7 +32,18 @@ function displayNaamVenue(b: VenueBooking): string {
 
 function parseFotos(fotosJson?: string | null): string[] {
   if (!fotosJson) return []
-  try { return JSON.parse(fotosJson) } catch { return [] }
+  try {
+    const parsed: unknown = JSON.parse(fotosJson)
+    if (!Array.isArray(parsed)) return []
+    const keys: string[] = []
+    for (const entry of parsed) {
+      if (typeof entry === 'string') {
+        if (entry.startsWith('[')) keys.push(...parseFotos(entry))
+        else if (entry.trim()) keys.push(entry)
+      } else if (entry && typeof entry === 'object' && typeof entry.key === 'string') keys.push(entry.key)
+    }
+    return [...new Set(keys)]
+  } catch { return [] }
 }
 
 function rijtijdLabel(venue: Venue): string | null {
@@ -59,6 +73,8 @@ function EquipPill({ icon, label, active }: { icon: React.ReactNode; label: stri
 
 function VenueCard({ venue, onClick }: { venue: Venue; onClick: () => void }) {
   const fotos = parseFotos(venue.fotos)
+  const [coverFailed,setCoverFailed] = useState(false)
+  const [legacyFailed,setLegacyFailed] = useState(false)
   return (
     <div
       onClick={onClick}
@@ -67,14 +83,16 @@ function VenueCard({ venue, onClick }: { venue: Venue; onClick: () => void }) {
       <div className="flex items-start gap-3">
         {/* Foto of icoon */}
         <div className="flex-shrink-0">
-          {fotos.length > 0 ? (
+          {!coverFailed || fotos.length > 0 && !legacyFailed ? (
             <img
-              src={`/api/uploads/${fotos[0]}`}
+              loading="lazy"
+              onError={()=>coverFailed?setLegacyFailed(true):setCoverFailed(true)}
+              src={coverFailed ? `/api/uploads/${fotos[0]}` : `/api/venue-media/${venue.id}/cover`}
               alt={venue.naam}
-              className="w-14 h-14 rounded-xl object-cover bg-gray-100"
+              className="w-12 h-12 rounded-xl object-cover bg-gray-100"
             />
           ) : (
-            <div className="w-14 h-14 rounded-xl bg-teal-50 flex items-center justify-center">
+            <div className="w-12 h-12 rounded-xl bg-teal-50 flex items-center justify-center">
               <Building2 size={24} className="text-teal-500" />
             </div>
           )}
@@ -85,7 +103,7 @@ function VenueCard({ venue, onClick }: { venue: Venue; onClick: () => void }) {
             <h3 className="font-semibold text-gray-900 text-sm leading-tight">{venue.naam}</h3>
             <div className="flex items-center gap-1.5 flex-shrink-0">
               {(venue.booking_count ?? 0) > 0 && (
-                <span className="text-xs bg-[#007AFF]/10 text-[#007AFF] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap">
+                <span className="text-xs bg-[#064C3D]/10 text-[#064C3D] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap">
                   {venue.booking_count} bkn
                 </span>
               )}
@@ -200,41 +218,30 @@ function venueToForm(v: Venue): VenueFormState {
 function VenueFormModal({
   venue,
   onClose,
-  onSaved
+  onSaved, otherVenues = [], initialName = '', initialAddress = '', onExisting
 }: {
   venue: Venue | null
   onClose: () => void
   onSaved: () => void
+  otherVenues?: Venue[]
+  initialName?: string
+  initialAddress?: string
+  onExisting?: (venue: Venue) => void
 }) {
-  const [form, setForm] = useState<VenueFormState>(venue ? venueToForm(venue) : emptyForm())
+  const [form, setForm] = useState<VenueFormState>(venue ? venueToForm(venue) : { ...emptyForm(), naam: initialName, adres: initialAddress })
   const [loading, setLoading] = useState(false)
-  const [uploadingPhoto, setUploadingPhoto] = useState(false)
-  const photoInputRef = useRef<HTMLInputElement>(null)
 
   const set = <K extends keyof VenueFormState>(key: K, val: VenueFormState[K]) =>
     setForm(p => ({ ...p, [key]: val }))
 
-  const handleUploadPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setUploadingPhoto(true)
-    try {
-      const fd = new FormData()
-      fd.append('file', file)
-      const res = await fetch(`/api/uploads`, { method: 'POST', body: fd })
-      const data = await res.json() as { key: string }
-      if (data.key) setForm(p => ({ ...p, fotos: [...p.fotos, data.key] }))
-    } catch { /* ignore */ }
-    setUploadingPhoto(false)
-    if (photoInputRef.current) photoInputRef.current.value = ''
-  }
-
   const removePhoto = (idx: number) =>
     setForm(p => ({ ...p, fotos: p.fotos.filter((_, i) => i !== idx) }))
 
+  const possibleDuplicates = !venue ? rankVenueSuggestions(form.naam, otherVenues, 4) : []
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!form.naam.trim()) return
+    if (possibleDuplicates.length && !confirm('Er bestaan vergelijkbare zalen. Ben je zeker dat je een nieuwe, andere zaal wilt aanmaken?')) return
     setLoading(true)
     const payload: Partial<Venue> = {
       naam: form.naam.trim(),
@@ -256,7 +263,6 @@ function VenueFormModal({
       gelijkvloers: form.gelijkvloers ? 1 : 0,
       wifi_code: form.wifi_code || undefined,
       fotos: form.fotos.length > 0 ? JSON.stringify(form.fotos) : undefined,
-      notities: form.notities || undefined,
       afstand_km: form.afstand_km ? parseFloat(form.afstand_km) : null,
       rijtijd_min: form.rijtijd_min ? parseInt(form.rijtijd_min) : null,
     }
@@ -324,6 +330,10 @@ function VenueFormModal({
               <label className={labelCls}>Naam *</label>
               <input required type="text" placeholder="Feestzaal De Kroon" value={form.naam}
                 onChange={e => set('naam', e.target.value)} className={`mt-1 ${inputCls}`} />
+              {possibleDuplicates.length > 0 && <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-2">
+                <p className="text-sm font-semibold text-amber-900">Bestaat deze zaal al?</p>
+                {possibleDuplicates.map(v => <button key={v.id} type="button" onClick={() => onExisting?.(v)} className="block w-full text-left text-sm text-teal-800 hover:underline">{v.naam}<span className="block text-xs text-gray-600">{v.adres}</span></button>)}
+              </div>}
             </div>
             <div>
               <label className={labelCls}>Adres</label>
@@ -449,20 +459,13 @@ function VenueFormModal({
                 ))}
               </div>
             )}
-            <input ref={photoInputRef} type="file" accept="image/*" onChange={handleUploadPhoto} className="hidden" />
-            <button type="button" onClick={() => photoInputRef.current?.click()} disabled={uploadingPhoto}
-              className="flex items-center gap-2 border border-dashed border-gray-300 rounded-xl px-4 py-2.5 text-sm text-gray-500 hover:border-teal-400 hover:text-teal-600 transition-colors w-full justify-center">
-              {uploadingPhoto ? <RefreshCw size={14} className="animate-spin" /> : <Upload size={14} />}
-              {uploadingPhoto ? 'Uploaden...' : 'Foto toevoegen'}
-            </button>
+            <p className="text-xs text-gray-500">Nieuwe foto's voeg je na het opslaan toe via het tabblad Foto’s in het zaaldossier.</p>
           </div>
 
           {/* Notities */}
           <div className="pt-1">
             <label className={labelCls}>Notities</label>
-            <textarea rows={3} placeholder="Laadtijd: 30 min voor aanvang. Stopcontact achteraan links..." value={form.notities}
-              onChange={e => set('notities', e.target.value)}
-              className={`mt-1 ${inputCls} resize-none`} />
+            <p className="text-xs text-gray-500">Persoonlijke notities beheer je in het zaaldossier na ontgrendeling.</p>
           </div>
 
           <div className="flex gap-3 pt-2">
@@ -487,15 +490,20 @@ function VenueDetailModal({
   venue,
   onClose,
   onEdit,
-  onDeleted
+  onDeleted, onLink, linked = false
 }: {
   venue: Venue
   onClose: () => void
   onEdit: () => void
   onDeleted: () => void
+  onLink?: () => void
+  linked?: boolean
 }) {
   const navigate = useNavigate()
-  const [tab, setTab] = useState<'info' | 'boekingen'>('info')
+  const [tab, setTab] = useState<'info' | 'technical' | 'photos' | 'documents' | 'boekingen'>('info')
+  const media = useVenueMedia(venue.id)
+  const cover = media.items.find(i => i.kind === 'cover')
+  const coverSrc = cover ? mediaUrl(venue.id,cover) : undefined
   const [bookings, setBookings] = useState<VenueBooking[]>([])
   const [loadingBookings, setLoadingBookings] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -545,68 +553,38 @@ function VenueDetailModal({
   }
 
   return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-start justify-center z-50 p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl w-full max-w-md shadow-[0_8px_40px_rgba(0,0,0,0.18)] my-4 overflow-hidden">
-
-        {/* Header */}
-        <div className="bg-gradient-to-r from-teal-500 to-cyan-500 p-5">
-          <div className="flex items-start justify-between">
-            <div className="flex items-center gap-3">
-              {fotos.length > 0 ? (
-                <img src={`/api/uploads/${fotos[0]}`} alt=""
-                  className="w-12 h-12 rounded-xl object-cover border-2 border-white/30" />
-              ) : (
-                <div className="w-12 h-12 rounded-xl bg-white/20 flex items-center justify-center">
-                  <Building2 size={22} className="text-white" />
-                </div>
-              )}
-              <div>
-                <h2 className="font-bold text-white text-base leading-tight">{venue.naam}</h2>
-                <p className="text-xs text-white/70 mt-0.5">{venue.adres || 'Geen adres'}</p>
-              </div>
-            </div>
-            <button onClick={onClose} className="p-1.5 hover:bg-white/20 rounded-xl text-white/70 hover:text-white transition-colors">
-              <X size={16} />
-            </button>
+    <div className="fixed inset-0 bg-slate-950/45 backdrop-blur-sm flex items-start justify-center z-50 sm:p-5 overflow-y-auto" role="dialog" aria-modal="true" aria-label={venue.naam}>
+      <div className="bg-[#F8F7F2] sm:rounded-3xl w-full max-w-4xl shadow-2xl sm:my-4 overflow-hidden min-h-screen sm:min-h-0">
+        {/* Compacte zaalkop met optionele hoofdfoto */}
+        <header className="bg-[#064C3D] text-white px-4 sm:px-6 py-4">
+          <div className="flex justify-end gap-2 mb-3">
+            <button type="button" onClick={()=>setTab('photos')} className="text-[#E9D7AC] p-2 rounded-xl hover:bg-white/10" aria-label="Omslagfoto wijzigen"><Camera size={19}/></button>
+            {onLink && <button type="button" onClick={onLink} className="rounded-xl px-3 py-2 bg-white text-[#064C3D] font-semibold text-xs">{linked?'Opnieuw koppelen':'Koppel aan boeking'}</button>}
+            <button onClick={onEdit} className="rounded-xl px-3 py-2 bg-[#C5A059] text-[#173629] font-semibold text-sm flex items-center gap-2"><Edit2 size={15}/> Bewerken</button>
+            <button aria-label="Zaaldossier sluiten" onClick={onClose} className="rounded-xl p-2 bg-white/10"><X size={20}/></button>
           </div>
-          <div className="flex items-center gap-3 mt-3 flex-wrap">
-            {venue.capaciteit && (
-              <span className="flex items-center gap-1 text-xs text-white/80">
-                <Users size={11} /> {venue.capaciteit} personen
-              </span>
-            )}
-            <span className="flex items-center gap-1 text-xs text-white/80">
-              <Calendar size={11} /> {venue.booking_count ?? 0} boeking{(venue.booking_count ?? 0) !== 1 ? 'en' : ''}
-            </span>
-            {rijtijdLabel(venue) && (
-              <span className="flex items-center gap-1 text-xs text-white font-semibold bg-white/20 px-2 py-0.5 rounded-full">
-                <Car size={11} /> {rijtijdLabel(venue)}
-              </span>
-            )}
+          <div className="flex items-center gap-4">
+            <div className="w-[90px] h-[90px] shrink-0 rounded-xl bg-white/10 flex items-center justify-center overflow-hidden border border-[#C5A059]/50">{coverSrc?<img src={coverSrc} alt={venue.naam} className="w-full h-full object-cover"/>:<Building2 size={32} className="text-[#E9D7AC]"/>}</div>
+            <div className="min-w-0 flex-1"><h2 className="font-bold text-xl sm:text-2xl leading-tight">{venue.naam}</h2><p className="flex items-start gap-1 mt-1 text-sm text-white/85"><MapPin size={14} className="shrink-0 mt-0.5"/>{venue.adres || 'Adres nog niet bekend'}</p><p className="text-xs text-[#E9D7AC] mt-2">{venue.booking_count ?? 0} boekingen {venue.capaciteit ? ' · '+venue.capaciteit+' personen' : ''}{rijtijdLabel(venue)?' · '+rijtijdLabel(venue):''}</p></div>
           </div>
-        </div>
-
-        {/* Tabs */}
-        <div className="flex border-b border-gray-100">
-          {(['info', 'boekingen'] as const).map(t => (
-            <button key={t} onClick={() => setTab(t)}
-              className={`flex-1 py-3 text-sm font-semibold transition-colors ${
-                tab === t ? 'text-teal-600 border-b-2 border-teal-500 bg-teal-50/50' : 'text-gray-400 hover:text-gray-600'
-              }`}>
-              {t === 'info' ? 'Info' : `Boekingen (${venue.booking_count ?? 0})`}
-            </button>
+        </header>
+        <div className="grid grid-cols-5 border-b border-[#E9D7AC] bg-white sticky top-0 z-10">
+          {([{key:'info',label:'Algemeen',icon:LayoutGrid},{key:'technical',label:'Technisch',icon:Volume2},{key:'photos',label:'Foto’s',icon:ImageIcon},{key:'documents',label:'Bestanden',icon:FileText},{key:'boekingen',label:'Historiek',icon:Calendar}] as const).map(({key,label,icon:Icon})=>(
+            <button type="button" key={key} onClick={()=>setTab(key)} className={`min-w-0 flex flex-col sm:flex-row justify-center items-center gap-1 py-3 px-1 text-[11px] sm:text-sm font-semibold border-b-2 transition-colors ${tab===key?'text-[#064C3D] border-[#C5A059] bg-[#F8F7F2]':'border-transparent text-slate-500 hover:bg-slate-50'}`}><Icon size={17}/>{label}</button>
           ))}
         </div>
-
-        <div className="p-5 space-y-5">
-          {tab === 'info' && (
-            <>
+        <div className="p-4 sm:p-6 space-y-5">
+          {(tab==='photos'||tab==='documents') && <VenueMediaPanel venueId={venue.id} media={media} mode={tab==='photos'?'photos':'documents'} legacyPhotos={fotos}/>}
+          {(tab === 'info' || tab === 'technical') && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 items-start gap-4 [&>div]:bg-white [&>div]:rounded-2xl [&>div]:border [&>div]:border-slate-200 [&>div]:p-4 sm:[&>div]:p-5">
+              {tab === 'info' && <>
               {/* Contact */}
+              {!(venue.contact_naam || venue.contact_telefoon || venue.contact_email || venue.website) && <div className="space-y-2"><h3 className="font-semibold text-slate-800">Contact</h3><p className="text-sm text-slate-500">Nog geen contactgegevens toegevoegd.</p></div>}
               {(venue.contact_naam || venue.contact_telefoon || venue.contact_email || venue.website) && (
                 <div className="space-y-2">
-                  <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">Contact</p>
+                  <p className="text-sm font-bold text-slate-800">Contact</p>
                   <InfoRow icon={<Users size={14} />} label="Naam" value={venue.contact_naam} />
-                  <InfoRow icon={<Phone size={14} />} label="Telefoon" value={venue.contact_telefoon} />
+                  {venue.contact_telefoon && <a className="flex items-center gap-2 text-sm text-teal-700" href={`tel:${venue.contact_telefoon}`}><Phone size={15}/>{venue.contact_telefoon}</a>}
                   {venue.contact_email && (
                     <a href={`mailto:${venue.contact_email}`} className="flex items-start gap-2.5 text-sm text-teal-600 hover:text-teal-700">
                       <Mail size={14} className="mt-0.5 flex-shrink-0" />
@@ -628,9 +606,11 @@ function VenueDetailModal({
                 </div>
               )}
 
+              </>}
+              {tab === 'technical' && <>
               {/* Geluid */}
               <div className="space-y-2">
-                <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">Geluid</p>
+                <p className="text-sm font-bold text-slate-800">Geluid</p>
                 {venue.geluidsbeperking ? (
                   <div className="flex items-center gap-2 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
                     <VolumeX size={16} className="text-red-500 flex-shrink-0" />
@@ -644,14 +624,14 @@ function VenueDetailModal({
                 ) : (
                   <div className="flex items-center gap-2 bg-green-50 border border-green-200 rounded-xl px-3 py-2">
                     <Volume2 size={16} className="text-green-600 flex-shrink-0" />
-                    <p className="text-sm text-green-700 font-medium">Geen geluidsbeperking</p>
+                    <p className="text-sm text-green-700 font-medium">Geen geluidsbeperking geregistreerd</p>
                   </div>
                 )}
               </div>
 
               {/* Apparatuur */}
               <div className="space-y-2">
-                <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">Installatie</p>
+                <p className="text-sm font-bold text-slate-800">Installatie</p>
                 <div className="grid grid-cols-2 gap-1.5">
                   {[
                     { key: 'speakers_aanwezig', label: '🔊 Speakers' },
@@ -666,7 +646,7 @@ function VenueDetailModal({
                       <div key={key} className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm border ${
                         active
                           ? 'bg-green-50 border-green-200 text-green-700 font-medium'
-                          : 'bg-gray-50 border-gray-100 text-gray-300'
+                          : 'bg-gray-50 border-gray-100 text-slate-500'
                       }`}>
                         <span>{active ? '✓' : '✗'}</span>
                         <span>{label}</span>
@@ -679,7 +659,7 @@ function VenueDetailModal({
               {/* Logistiek */}
               {(venue.parkeren_info || venue.wifi_code || venue.gelijkvloers !== undefined) && (
                 <div className="space-y-2">
-                  <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">Logistiek</p>
+                  <p className="text-sm font-bold text-slate-800">Logistiek</p>
                   <InfoRow icon={<Car size={14} />} label="Parkeren" value={venue.parkeren_info} />
                   <InfoRow icon={<Wifi size={14} />} label="Wifi-code" value={venue.wifi_code} />
                   {venue.gelijkvloers !== undefined && (
@@ -693,46 +673,21 @@ function VenueDetailModal({
                 </div>
               )}
 
-              {/* Foto's */}
-              {fotos.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">Foto's</p>
-                  <div className="grid grid-cols-3 gap-2">
-                    {fotos.map((key, i) => (
-                      <img key={i} src={`/api/uploads/${key}`} alt=""
-                        className="w-full aspect-square rounded-xl object-cover bg-gray-100" />
-                    ))}
-                  </div>
-                </div>
-              )}
+              </>}
+              {tab === 'info' && <>
+              <div className="sm:col-span-2"><VenueNotes venueId={venue.id}/></div>
 
-              {/* Notities */}
-              {venue.notities && (
-                <div className="space-y-2">
-                  <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">Notities</p>
-                  <p className="text-sm text-gray-700 whitespace-pre-wrap bg-gray-50 rounded-xl p-3">{venue.notities}</p>
-                </div>
-              )}
-
-              {/* Acties */}
-              <div className="flex gap-2 pt-2 border-t border-gray-100">
-                <button onClick={onEdit}
-                  className="flex-1 flex items-center justify-center gap-2 bg-teal-50 hover:bg-teal-100 text-teal-700 py-2.5 rounded-xl text-sm font-semibold transition-colors">
-                  <Edit2 size={14} /> Bewerken
-                </button>
-                <button onClick={handleDelete} disabled={deleting}
-                  className="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold transition-colors disabled:opacity-50 bg-red-50 hover:bg-red-100 text-red-600"
-                  title={(venue.booking_count ?? 0) > 0 ? `Verwijderen (${venue.booking_count} koppeling${(venue.booking_count ?? 0) !== 1 ? 'en' : ''} worden verbroken)` : 'Verwijderen'}
-                >
-                  <Trash2 size={14} />
-                </button>
+              <div className="sm:col-span-2 flex items-center justify-between gap-3">
+                <p className="text-sm text-slate-500">Zaalbeheer</p>
+                <button onClick={handleDelete} disabled={deleting} className="flex items-center gap-2 text-sm text-red-600 font-medium px-3 py-2 rounded-xl hover:bg-red-50 disabled:opacity-50"><Trash2 size={16}/> Zaal verwijderen</button>
               </div>
               {deleteError && (
                 <div className="flex items-center gap-2 text-xs text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
                   <AlertTriangle size={12} /> {deleteError}
                 </div>
               )}
-            </>
+              </>}
+            </div>
           )}
 
           {tab === 'boekingen' && (
@@ -750,7 +705,7 @@ function VenueDetailModal({
                       <p className="text-sm font-semibold text-gray-900">{displayNaamVenue(b)}</p>
                       <p className="text-xs text-gray-400">
                         {b.feest_datum ? format(parseISO(b.feest_datum), 'd MMM yyyy', { locale: nl }) : '—'}
-                        {b.is_aanvraag ? ' · Aanvraag' : ''}
+                        {b.is_aanvraag ? ' · Aanvraag' : b.feest_datum >= new Date().toISOString().slice(0,10) ? ' · Aankomend' : ' · Afgelopen'}
                       </p>
                     </div>
                     <ChevronRight size={14} className="text-gray-300" />
@@ -769,9 +724,16 @@ function VenueDetailModal({
 
 export function Venues() {
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const fromBooking = params.get('booking')
+  const bookingName = params.get('naam') || ''
+  const bookingAddress = params.get('adres') || ''
+  const linkedVenueId = Number(params.get('venue') || 0)
+  const openedBookingVenue = useRef(false)
+  const back = () => navigate(fromBooking ? `/boeking/${fromBooking}` : '/')
   const [venues, setVenues] = useState<Venue[]>([])
   const [loading, setLoading] = useState(true)
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(bookingName)
   const [importing, setImporting] = useState(false)
   const [importResult, setImportResult] = useState<{ created: number; linked: number; skipped: number } | null>(null)
   const [showForm, setShowForm] = useState(false)
@@ -786,6 +748,12 @@ export function Venues() {
   }, [])
 
   useEffect(() => { load() }, [load])
+  useEffect(() => {
+    if (loading || !fromBooking || openedBookingVenue.current) return
+    openedBookingVenue.current = true
+    const match = venues.find(v=>v.id===linkedVenueId) || matchVenue({ locatie_naam: bookingName, locatie_adres: bookingAddress }, venues)
+    if (match) setDetailVenue(match)
+  }, [loading, fromBooking, bookingName, bookingAddress, venues, linkedVenueId])
 
   const handleImport = async () => {
     if (!confirm('Bestaande locaties uit boekingen importeren als zalen? Reeds bestaande zalen worden overgeslagen.')) return
@@ -796,10 +764,7 @@ export function Venues() {
     setImporting(false)
   }
 
-  const filtered = venues.filter(v =>
-    v.naam.toLowerCase().includes(search.toLowerCase()) ||
-    (v.adres || '').toLowerCase().includes(search.toLowerCase())
-  )
+  const filtered = search.trim().length >= 2 ? rankVenueSuggestions(search, venues, venues.length) : venues
 
   const handleOpenDetail = (venue: Venue) => {
     setDetailVenue(venue)
@@ -816,10 +781,7 @@ export function Venues() {
     load(true)
     setEditVenue(null)
     setShowForm(false)
-    // Herlaad detail als het open was
-    if (detailVenue) {
-      setDetailVenue(null)
-    }
+    if (editVenue) void getVenues().then(data => { const updated = data.find(v => v.id === editVenue.id); if (updated) setDetailVenue(updated) })
   }
 
   const handleDeleted = () => {
@@ -827,12 +789,12 @@ export function Venues() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F2F2F7]">
+    <div className="min-h-screen bg-[#F8F7F2]">
       {/* Header */}
       <header className="sticky top-0 z-40">
-        <div className="bg-gradient-to-r from-teal-500 via-cyan-500 to-[#007AFF] px-4 sm:px-6 pb-4 safe-top">
+        <div className="bg-gradient-to-r from-[#064C3D] via-[#126C59] to-[#064C3D] px-4 sm:px-6 pb-4 safe-top">
           <div className="max-w-4xl mx-auto flex items-center gap-3 pt-4">
-            <button onClick={() => navigate('/')} className="p-2 hover:bg-white/20 rounded-xl text-white/80 hover:text-white transition-colors">
+            <button onClick={back} className="p-2 hover:bg-white/20 rounded-xl text-white/80 hover:text-white transition-colors">
               <ArrowLeft size={20} />
             </button>
             <div className="flex items-center gap-3 flex-1">
@@ -927,17 +889,25 @@ export function Venues() {
 
       {/* Modals */}
       {showForm && (
-        <VenueFormModal venue={null} onClose={() => setShowForm(false)} onSaved={handleSaved} />
+        <VenueFormModal venue={null} otherVenues={venues} initialName={fromBooking ? bookingName : ""} initialAddress={fromBooking ? bookingAddress : ""} onExisting={v => { setShowForm(false); handleOpenDetail(v) }} onClose={() => setShowForm(false)} onSaved={handleSaved} />
       )}
       {editVenue && (
         <VenueFormModal venue={editVenue} onClose={() => setEditVenue(null)} onSaved={handleSaved} />
       )}
       {detailVenue && (
         <VenueDetailModal
+          key={detailVenue.id}
           venue={detailVenue}
-          onClose={() => setDetailVenue(null)}
+          onClose={() => { setDetailVenue(null); if (fromBooking) back() }}
           onEdit={handleEdit}
           onDeleted={handleDeleted}
+          linked={detailVenue.id===linkedVenueId}
+          onLink={fromBooking ? async()=>{
+            if(!confirm('Koppel '+detailVenue.naam+' aan deze boeking? De naam en het gekende zaaladres worden bijgewerkt. Een bestaand contract wordt niet opnieuw gegenereerd.'))return
+            const result=await updateBasisInfo(Number(fromBooking),{venue_id:detailVenue.id})
+            if(!result.success||result.local){alert(result.error||'Koppelen mislukt.');return}
+            back()
+          }:undefined}
         />
       )}
     </div>

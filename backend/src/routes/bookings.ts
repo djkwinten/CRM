@@ -1,4 +1,6 @@
 import { Hono } from 'hono'
+import { matchVenue, venueEnrichment, type VenueIdentity } from '../../../shared/venueMatching'
+import { readCloudVenues, patchCloudVenue } from '../lib/cloudVenues'
 import { query, queryOne, execute } from '../lib/db'
 import { createCloudBooking, deleteCloudBooking, findCloudBooking, patchCloudBooking, readCloudBookings } from '../lib/cloudBookings'
 import { sendContractInfoNotification, sendUpdateNotification, SmtpConfig } from '../lib/mailer'
@@ -332,6 +334,8 @@ const bookingDetailColumns: Record<string, string> = {
 }
 
 async function bookingDetailSelectFields(env: Bindings) {
+  await ensureVoorschotReadinessTable(env)
+  await ensureBookingEmailRemindersTable(env)
   await ensureEarlyReceptionSettingsTable(env)
   await ensureWeddingMeetingsTable(env)
   await ensureContractUnlocksTable(env)
@@ -1065,9 +1069,9 @@ bookingsRoutes.post('/', async (c) => {
   // Auto-resolve venue_id: gebruik meegegeven id of zoek op naam
   let venueId: number | null = body.venue_id ?? null
   if (!venueId && body.locatie_naam) {
-    const match = await queryOne<{ id: number }>(c.env,
-      `SELECT id FROM venues WHERE LOWER(naam) = LOWER(?) LIMIT 1`, [body.locatie_naam])
-    if (match) venueId = match.id
+    const match = matchVenue({ locatie_naam: body.locatie_naam, locatie_adres: body.locatie_adres }, await query<VenueIdentity>(c.env,
+      `SELECT id, naam, adres FROM venues`))
+    if (match?.id) venueId = match.id
   }
   const result = await execute(c.env, `
     INSERT INTO bookings (feest_datum, type_feest, naam_organisator, naam_partner1, naam_partner2, email, telefoon, adres_organisator, btw_nr, access_token, slug, basisprijs, extra_prijzen, totaalprijs, verjaardag_naam_leeftijd, is_aanvraag, locatie_naam, locatie_adres, speakers_aanwezig, licht_aanwezig, dj_booth_aanwezig, opmerkingen, venue_id)
@@ -1236,6 +1240,39 @@ bookingsRoutes.patch('/:id/intake-status', async (c) => {
   return c.json({ success: true })
 })
 
+// A submitted questionnaire may complete missing venue facts, not overwrite
+// curated facts or transfer event-specific equipment, photos or personal notes.
+async function syncQuestionnaireVenue(env: Bindings, booking: Record<string, unknown>, submitted: Record<string, unknown>) {
+  if (!Object.hasOwn(submitted, 'locatie_naam') || !booking.id) return
+  const location = { locatie_naam: String(booking.locatie_naam || ''), locatie_adres: String(booking.locatie_adres || '') }
+  const venues = !env.DB && env.STORAGE
+    ? await readCloudVenues(env)
+    : await query<VenueIdentity & Record<string, unknown>>(env, 'SELECT * FROM venues')
+  const venue = matchVenue(location, venues)
+  if (!venue?.id) {
+    if (booking.venue_id) {
+      if (!env.DB && env.STORAGE) await patchCloudBooking(env, String(booking.id), { venue_id: null })
+      else await execute(env, 'UPDATE bookings SET venue_id = NULL WHERE id = ?', [booking.id])
+    }
+    return
+  }
+  const patch = venueEnrichment(venue, submitted)
+  if (!env.DB && env.STORAGE) {
+    if (Object.keys(patch).length) await patchCloudVenue(env, venue.id, patch)
+    await patchCloudBooking(env, String(booking.id), { venue_id: venue.id })
+  } else {
+    // Recheck emptiness in SQL to avoid replacing an intervening admin edit.
+    const fields = Object.keys(patch)
+    if (fields.length) {
+      const sets = fields.map(key => key === 'geluidsbeperking'
+        ? 'geluidsbeperking = CASE WHEN geluidsbeperking_db IS NULL THEN ? ELSE geluidsbeperking END'
+        : `${key} = CASE WHEN ${key} IS NULL OR TRIM(CAST(${key} AS TEXT)) = '' THEN ? ELSE ${key} END`)
+      await execute(env, `UPDATE venues SET ${sets.join(', ')} WHERE id = ?`, [...fields.map(key => patch[key]), venue.id])
+    }
+    await execute(env, 'UPDATE bookings SET venue_id = ? WHERE id = ?', [venue.id, booking.id])
+  }
+}
+
 // Public: Submit customer questionnaire (accepts numeric id, slug, or access_token)
 bookingsRoutes.put('/:ref/questionnaire', async (c) => {
   const ref = c.req.param('ref')
@@ -1261,7 +1298,7 @@ bookingsRoutes.put('/:ref/questionnaire', async (c) => {
   // Een publieke vragenlijst mag nooit financiële, status-, document- of
   // identificatievelden van de boeking overschrijven (ook niet in R2 fallback).
   for (const protectedField of [
-    'id', 'slug', 'access_token', 'basisprijs', 'extra_prijzen', 'totaalprijs',
+    'id', 'slug', 'access_token', 'venue_id', 'basisprijs', 'extra_prijzen', 'totaalprijs',
     'status_contract', 'status_voorschot', 'is_aanvraag', 'is_afgewezen',
     'contract_pdf', 'billit_factuur_pdf', 'billit_factuur_naam',
     'contract_info_unlocked', 'created_at', 'updated_at',
@@ -1296,6 +1333,7 @@ bookingsRoutes.put('/:ref/questionnaire', async (c) => {
     if (existing && !existing.vragenlijst_first_submitted_at) patch.vragenlijst_first_submitted_at = new Date().toISOString()
     const updated = await patchCloudBooking(c.env, ref, patch)
     if (!updated) return c.json({ success: false, error: 'Boeking niet gevonden' }, 404)
+    try { await syncQuestionnaireVenue(c.env, updated, body) } catch (e) { console.error('Zaalkoppeling mislukt:', e) }
     try {
       await sendQuestionnaireNotificationForBooking(c.env, c.req.url, {
         naam: String(updated.naam_organisator || updated.naam_partner1 || 'Klant'),
@@ -1555,6 +1593,11 @@ bookingsRoutes.put('/:ref/questionnaire', async (c) => {
     } catch { /* ignore diff save errors */ }
   }
 
+  try {
+    const savedBooking = await queryOne<Record<string, unknown>>(c.env, `SELECT id, locatie_naam, locatie_adres, venue_id FROM bookings WHERE ${where}`, whereParams)
+    if (savedBooking) await syncQuestionnaireVenue(c.env, savedBooking, body)
+  } catch (e) { console.error('Zaalkoppeling mislukt:', e) }
+
   // Stuur notificatie naar DJ bij elke indiening (eerste keer én aanpassingen).
   // Haal naam + datum op uit de DB zodat ze altijd correct zijn (body bevat geen feest_datum).
   try {
@@ -1665,7 +1708,15 @@ bookingsRoutes.patch('/:id/basisinfo', async (c) => {
   if (body.type_feest !== undefined) { fields.push('type_feest = ?'); values.push(body.type_feest || 'Algemeen') }
   if (body.bedrijfsnaam !== undefined) { fields.push('bedrijfsnaam = ?'); values.push(body.bedrijfsnaam || null) }
   if (body.verjaardag_naam_leeftijd !== undefined) { fields.push('verjaardag_naam_leeftijd = ?'); values.push(body.verjaardag_naam_leeftijd || null) }
-  if (body.venue_id !== undefined) { fields.push('venue_id = ?'); values.push(body.venue_id ?? null) }
+  if (body.venue_id !== undefined) {
+    if (body.venue_id == null) { fields.push('venue_id = ?'); values.push(null) }
+    else {
+      const venue = await queryOne<{id:number;naam:string;adres:string}>(c.env, 'SELECT id,naam,adres FROM venues WHERE id = ?', [body.venue_id])
+      if (!venue) return c.json({success:false,error:'Zaal niet gevonden.'},404)
+      fields.push('venue_id = ?', 'locatie_naam = ?'); values.push(venue.id, venue.naam)
+      if (venue.adres) {fields.push('locatie_adres = ?');values.push(venue.adres)}
+    }
+  }
   if (fields.length === 0) return c.json({ error: 'No fields to update' }, 400)
   fields.push("updated_at = datetime('now')")
   values.push(id)
@@ -1685,6 +1736,7 @@ bookingsRoutes.delete('/:id', async (c) => {
   try { await execute(c.env, 'DELETE FROM booking_contract_info WHERE booking_id = ?', [id]) } catch { /* table may not exist */ }
   try { await execute(c.env, 'DELETE FROM gmail_intakes WHERE booking_id = ?', [id]) } catch { /* table may not exist */ }
   try { await execute(c.env, 'DELETE FROM booking_contract_unlocks WHERE booking_id = ?', [id]) } catch { /* table may not exist */ }
+  try { await execute(c.env, 'DELETE FROM booking_contacts WHERE booking_id = ?', [id]) } catch { /* legacy database */ }
   await execute(c.env, 'DELETE FROM bookings WHERE id = ?', [id])
   return c.json({ success: true })
 })

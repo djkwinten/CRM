@@ -8,6 +8,7 @@ import { Agenda } from './pages/Agenda'
 import { BlankForm } from './pages/BlankForm'
 import { Venues } from './pages/Venues'
 import { Templates } from './pages/Templates'
+import { PartyTips } from './pages/PartyTips'
 import { EventPortal } from './pages/EventPortal'
 
 function AppRoutes() {
@@ -24,6 +25,7 @@ function AppRoutes() {
       <Route path="/leeg-formulier" element={<BlankForm />} />
       <Route path="/zalen" element={<Venues />} />
       <Route path="/templates" element={<Templates />} />
+      <Route path="/feesttips" element={<PartyTips />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

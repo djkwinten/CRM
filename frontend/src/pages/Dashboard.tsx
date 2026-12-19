@@ -268,15 +268,15 @@ function MailPreviewModal({ booking, templateKey, onClose, onSent }: { booking: 
       {loading ? <div className="py-10 text-center text-gray-400">Template laden...</div> : <div className="space-y-4">
         <div>
           <label className="text-xs font-semibold uppercase text-gray-400">Onderwerp</label>
-          <input value={subject} onChange={e => setSubject(e.target.value)} className="mt-1 w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#007AFF]" />
+          <input value={subject} onChange={e => setSubject(e.target.value)} className="mt-1 w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#064C3D]" />
         </div>
         <div>
           <label className="text-xs font-semibold uppercase text-gray-400">Bericht</label>
-          <textarea value={body} onChange={e => setBody(e.target.value)} rows={14} className="mt-1 w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#007AFF]" />
+          <textarea value={body} onChange={e => setBody(e.target.value)} rows={14} className="mt-1 w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#064C3D]" />
         </div>
         <div className="flex gap-2 justify-end">
           <button onClick={onClose} className="px-4 py-2 rounded-xl border border-gray-200 text-gray-600 text-sm font-medium">Annuleren</button>
-          <button onClick={send} disabled={sending || !subject.trim() || !body.trim()} className="px-4 py-2 rounded-xl bg-[#007AFF] text-white text-sm font-semibold disabled:opacity-50">
+          <button onClick={send} disabled={sending || !subject.trim() || !body.trim()} className="px-4 py-2 rounded-xl bg-[#064C3D] text-white text-sm font-semibold disabled:opacity-50">
             {sending ? 'Versturen...' : 'Verstuur mail'}
           </button>
         </div>
@@ -329,7 +329,7 @@ function NewBookingModal({ onClose, onCreated }: { onClose: () => void; onCreate
     <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-start justify-center z-50 p-4 overflow-y-auto">
       <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-[0_8px_40px_rgba(0,0,0,0.18),0_2px_8px_rgba(0,0,0,0.10)] my-auto">
         <h2 className="text-xl font-bold text-gray-900 mb-6 flex items-center gap-2">
-          <Plus size={20} className="text-[#007AFF]" /> Nieuwe Boeking
+          <Plus size={20} className="text-[#064C3D]" /> Nieuwe Boeking
         </h2>
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Aanvraag / Boeking toggle */}
@@ -345,7 +345,7 @@ function NewBookingModal({ onClose, onCreated }: { onClose: () => void; onCreate
             <button type="button" onClick={() => setForm(p => ({...p, is_aanvraag: false}))}
               className={`flex-1 py-2.5 text-sm font-semibold transition-colors flex items-center justify-center gap-2 ${
                 !form.is_aanvraag
-                  ? 'bg-[#007AFF] text-white'
+                  ? 'bg-[#064C3D] text-white'
                   : 'bg-gray-50 text-gray-400 hover:text-gray-700'
               }`}>
               ✅ Boeking
@@ -359,7 +359,7 @@ function NewBookingModal({ onClose, onCreated }: { onClose: () => void; onCreate
           <div>
             <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Datum *</label>
             <input type="date" required value={form.feest_datum} onChange={e => setForm(p => ({...p, feest_datum: e.target.value}))}
-              className="mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 transition-all" />
+              className="mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 transition-all" />
           </div>
           <div>
             <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Type Feest *</label>
@@ -373,7 +373,7 @@ function NewBookingModal({ onClose, onCreated }: { onClose: () => void; onCreate
                   basisprijs: nextType === 'Trouw' && !p.basisprijs ? String(formula.price) : p.basisprijs,
                 }
               })}
-              className="mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 transition-all">
+              className="mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 transition-all">
               <option value="Algemeen">Algemeen Feest</option>
               <option value="Trouw">Trouwfeest</option>
             </select>
@@ -382,7 +382,7 @@ function NewBookingModal({ onClose, onCreated }: { onClose: () => void; onCreate
             <div>
               <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Naam Organisator *</label>
               <input type="text" required placeholder="Voornaam Achternaam" value={form.naam_organisator} onChange={e => setForm(p => ({...p, naam_organisator: e.target.value}))}
-                className="mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 placeholder-gray-400 transition-all" />
+                className="mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 placeholder-gray-400 transition-all" />
             </div>
           )}
           {form.type_feest === 'Trouw' && (
@@ -435,22 +435,22 @@ function NewBookingModal({ onClose, onCreated }: { onClose: () => void; onCreate
           <div>
             <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">E-mail</label>
             <input type="email" placeholder="email@voorbeeld.be" value={form.email} onChange={e => setForm(p => ({...p, email: e.target.value}))}
-              className="mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 placeholder-gray-400 transition-all" />
+              className="mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 placeholder-gray-400 transition-all" />
           </div>
           <div>
             <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Telefoon</label>
             <input type="tel" placeholder="+32 xxx xx xx xx" value={form.telefoon} onChange={e => setForm(p => ({...p, telefoon: e.target.value}))}
-              className="mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 placeholder-gray-400 transition-all" />
+              className="mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 placeholder-gray-400 transition-all" />
           </div>
           <div>
             <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Adres klant/opdrachtgever</label>
             <input type="text" placeholder="Straat nr, postcode gemeente" value={form.adres_organisator} onChange={e => setForm(p => ({...p, adres_organisator: e.target.value}))}
-              className="mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 placeholder-gray-400 transition-all" />
+              className="mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 placeholder-gray-400 transition-all" />
           </div>
           <div>
             <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">BTW-nummer <span className="normal-case text-gray-400">optioneel</span></label>
             <input type="text" placeholder="BE 0123.456.789" value={form.btw_nr} onChange={e => setForm(p => ({...p, btw_nr: e.target.value}))}
-              className="mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 placeholder-gray-400 transition-all" />
+              className="mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 placeholder-gray-400 transition-all" />
           </div>
           <div className="relative">
             <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Feestlocatie</label>
@@ -476,7 +476,7 @@ function NewBookingModal({ onClose, onCreated }: { onClose: () => void; onCreate
               }}
               onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
               onFocus={() => { if (venueSuggestions.length > 0) setShowSuggestions(true) }}
-              className="mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 placeholder-gray-400 transition-all"
+              className="mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 placeholder-gray-400 transition-all"
             />
             {showSuggestions && (
               <div className="absolute z-50 left-0 right-0 mt-1 bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.12)] border border-gray-100 overflow-hidden">
@@ -506,7 +506,7 @@ function NewBookingModal({ onClose, onCreated }: { onClose: () => void; onCreate
             <div className="mt-3">
               <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Adres feestlocatie</label>
               <input type="text" placeholder="Straat nr, postcode gemeente" value={form.locatie_adres} onChange={e => setForm(p => ({...p, locatie_adres: e.target.value}))}
-                className="mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 placeholder-gray-400 transition-all" />
+                className="mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 placeholder-gray-400 transition-all" />
             </div>
             {form.venue_id && (
               <p className="text-xs text-teal-600 mt-1 flex items-center gap-1">
@@ -534,7 +534,7 @@ function NewBookingModal({ onClose, onCreated }: { onClose: () => void; onCreate
             <div className="flex items-center gap-2 mt-1">
               <span className="text-gray-400 text-sm">€</span>
               <input type="number" min="0" step="0.01" placeholder="0.00" value={form.basisprijs} onChange={e => setForm(p => ({...p, basisprijs: e.target.value}))}
-                className="flex-1 bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 transition-all" />
+                className="flex-1 bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 transition-all" />
             </div>
             <p className="text-[11px] text-gray-400 mt-1">Richtprijs zonder extra's — kan later worden aangepast</p>
           </div>
@@ -545,7 +545,7 @@ function NewBookingModal({ onClose, onCreated }: { onClose: () => void; onCreate
               placeholder="Bijv. contactpersoon zaal, bijzonderheden, hoe klant gevonden..."
               value={form.opmerkingen}
               onChange={e => setForm(p => ({...p, opmerkingen: e.target.value}))}
-              className="mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 placeholder-gray-400 transition-all resize-none"
+              className="mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 placeholder-gray-400 transition-all resize-none"
             />
           </div>
           <div className="flex gap-3 pt-2">
@@ -554,7 +554,7 @@ function NewBookingModal({ onClose, onCreated }: { onClose: () => void; onCreate
               Annuleren
             </button>
             <button type="submit" disabled={loading}
-              className="flex-1 bg-[#007AFF] hover:bg-[#0066CC] disabled:opacity-50 text-white py-2.5 rounded-xl font-semibold transition-colors">
+              className="flex-1 bg-[#064C3D] hover:bg-[#043B30] disabled:opacity-50 text-white py-2.5 rounded-xl font-semibold transition-colors">
               {loading ? 'Aanmaken...' : 'Aanmaken'}
             </button>
           </div>
@@ -598,8 +598,8 @@ function CalendarSubscribeModal({ onClose }: { onClose: () => void }) {
       <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-[0_8px_40px_rgba(0,0,0,0.18)]">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-[#007AFF]/10 rounded-xl flex items-center justify-center flex-shrink-0">
-              <CalendarDays size={20} className="text-[#007AFF]" />
+            <div className="w-10 h-10 bg-[#064C3D]/10 rounded-xl flex items-center justify-center flex-shrink-0">
+              <CalendarDays size={20} className="text-[#064C3D]" />
             </div>
             <div>
               <h3 className="font-bold text-gray-900">iPhone Agenda</h3>
@@ -1041,7 +1041,7 @@ function BackupModal({ onClose, onImported }: { onClose: () => void; onImported:
               <a
                 href="/djkwinten-vragenlijst-algemeen.pdf"
                 download
-                className="flex-1 flex items-center justify-center gap-1.5 bg-[#007AFF] hover:bg-[#0066CC] text-white px-3 py-2 rounded-lg text-xs font-semibold transition-colors"
+                className="flex-1 flex items-center justify-center gap-1.5 bg-[#064C3D] hover:bg-[#043B30] text-white px-3 py-2 rounded-lg text-xs font-semibold transition-colors"
               >
                 🎉 Algemeen
               </a>
@@ -1241,14 +1241,14 @@ export function Dashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F2F2F7]">
+    <div className="min-h-screen bg-[#F8F7F2]">
       {/* Header with gradient */}
       <header className="sticky top-0 z-40">
         {/* Gradient band */}
-        <div className="bg-gradient-to-r from-[#007AFF] via-[#5856D6] to-[#AF52DE] px-4 sm:px-6 pb-4 safe-top">
+        <div className="bg-gradient-to-r from-[#064C3D] via-[#126C59] to-[#064C3D] px-4 sm:px-6 pb-4 safe-top">
           <div className="max-w-7xl mx-auto flex items-center justify-between pt-4">
             <div>
-              <h1 className="text-lg font-bold text-white leading-tight">DJ Manager</h1>
+              <h1 className="text-lg font-bold text-[#E9D7AC] leading-tight">DJ Kwinten</h1>
               <p className="text-xs text-white/60">Boekingsbeheer</p>
             </div>
             <div className="flex items-center gap-2">
@@ -1264,6 +1264,7 @@ export function Dashboard() {
                 className="p-2 hover:bg-white/15 rounded-xl text-white/70 hover:text-white transition-colors" title="Zalen">
                 <Building2 size={18} />
               </button>
+              <button onClick={() => navigate('/feesttips')} className="px-2 py-2 rounded-xl text-[#E9D7AC] font-semibold text-xs hover:bg-white/15" title="Feesttips beheren">Feesttips</button>
               <button onClick={() => navigate('/templates')}
                 className="p-2 hover:bg-white/15 rounded-xl text-white/70 hover:text-white transition-colors" title="Templates">
                 <FileText size={18} />
@@ -1280,7 +1281,7 @@ export function Dashboard() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
           {[
             { label: 'Aanvragen', value: stats.aanvragen, icon: <Clock size={18} />, color: 'text-amber-500 bg-amber-50', active: 'bg-amber-500', filter: 'aanvragen' as const },
-            { label: 'Aankomend', value: stats.total, icon: <Calendar size={18} />, color: 'text-[#007AFF] bg-[#007AFF]/10', active: 'bg-[#007AFF]', filter: 'boekingen' as const },
+            { label: 'Aankomend', value: stats.total, icon: <Calendar size={18} />, color: 'text-[#064C3D] bg-[#064C3D]/10', active: 'bg-[#064C3D]', filter: 'boekingen' as const },
             { label: 'Afgelopen', value: stats.afgelopen, icon: <CheckCircle2 size={18} />, color: 'text-gray-400 bg-gray-100', active: 'bg-gray-700', filter: 'afgelopen' as const },
             { label: 'Afgewezen', value: stats.afgewezen, icon: <XCircle size={18} />, color: 'text-red-400 bg-red-50', active: 'bg-red-500', filter: 'afgewezen' as const },
           ].map(s => {
@@ -1292,15 +1293,15 @@ export function Dashboard() {
                 if (s.filter === 'boekingen') setUpcomingFilter('alle')
               }}
               className={`rounded-xl sm:rounded-2xl shadow-sm sm:shadow-[0_4px_20px_rgba(0,0,0,0.12),0_1px_4px_rgba(0,0,0,0.06)] px-3 py-2.5 sm:p-4 transition-all cursor-pointer hover:shadow-[0_6px_24px_rgba(0,0,0,0.14),0_2px_6px_rgba(0,0,0,0.08)] ${
-                selected ? `${s.active} text-white sm:bg-white sm:text-gray-900 sm:ring-2 sm:ring-[#007AFF]/40` : 'bg-white text-gray-900'
+                selected ? `${s.active} text-white sm:bg-white sm:text-gray-900 sm:ring-2 sm:ring-[#064C3D]/40` : 'bg-white text-gray-900'
               }`}>
               <div className="flex items-center gap-2 sm:block">
-                <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center sm:mb-3 ${selected ? 'bg-white/20 text-white sm:bg-[#007AFF]/10 sm:text-[#007AFF]' : s.color}`}>{s.icon}</div>
+                <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center sm:mb-3 ${selected ? 'bg-white/20 text-white sm:bg-[#064C3D]/10 sm:text-[#064C3D]' : s.color}`}>{s.icon}</div>
                 <div className="min-w-0 flex-1">
                   <div className={`text-xl sm:text-2xl font-bold leading-none ${selected ? 'text-white sm:text-gray-900' : 'text-gray-900'}`}>{s.value}</div>
                   <div className={`text-[11px] sm:text-xs mt-0.5 flex items-center gap-1 leading-tight ${selected ? 'text-white/90 sm:text-gray-400' : 'text-gray-400'}`}>
                     <span className="truncate">{s.label}</span>
-                    {selected && <span className="font-bold sm:text-[#007AFF]">✓</span>}
+                    {selected && <span className="font-bold sm:text-[#064C3D]">✓</span>}
                   </div>
                 </div>
               </div>
@@ -1324,7 +1325,7 @@ export function Dashboard() {
                   aria-pressed={upcomingFilter === option.value}
                   className={`rounded-lg px-3 py-1.5 text-xs font-semibold uppercase tracking-wide transition-colors ${
                     upcomingFilter === option.value
-                      ? 'bg-[#007AFF] text-white'
+                      ? 'bg-[#064C3D] text-white'
                       : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'
                   }`}
                 >
@@ -1345,9 +1346,9 @@ export function Dashboard() {
 
           <div className="flex items-center gap-3 w-full sm:w-auto">
             <input type="text" placeholder="Zoeken..." value={search} onChange={e => setSearch(e.target.value)}
-              className="bg-white border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 w-full sm:w-48 transition-all shadow-sm" />
+              className="bg-white border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 w-full sm:w-48 transition-all shadow-sm" />
             <button onClick={() => setShowNewModal(true)}
-              className="flex items-center gap-2 bg-[#007AFF] hover:bg-[#0066CC] text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap shadow-sm">
+              className="flex items-center gap-2 bg-[#064C3D] hover:bg-[#043B30] text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap shadow-sm">
               <Plus size={16} /> Nieuwe Boeking
             </button>
           </div>
@@ -1446,7 +1447,7 @@ export function Dashboard() {
                         )
                       })()}
                       <button onClick={() => handleConfirm(b)}
-                        className="flex items-center justify-center gap-1 bg-[#007AFF] hover:bg-[#0066CC] text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap">
+                        className="flex items-center justify-center gap-1 bg-[#064C3D] hover:bg-[#043B30] text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap">
                         Bevestig ✓
                       </button>
                       <button onClick={() => setRejectToConfirm(b)}
@@ -1461,7 +1462,7 @@ export function Dashboard() {
 
             {/* ── Boekingen / Afgelopen ── */}
             {activeFilter !== 'aanvragen' && activeFilter !== 'afgewezen' && <div className="space-y-3">
-              <h2 className="font-semibold text-[#007AFF] text-sm uppercase tracking-wider flex items-center gap-2">
+              <h2 className="font-semibold text-[#064C3D] text-sm uppercase tracking-wider flex items-center gap-2">
                 <CheckCircle2 size={14} />
                 {activeFilter === 'afgelopen'
                   ? `Afgelopen feesten (${filteredBoekingen.length})`
@@ -1477,11 +1478,11 @@ export function Dashboard() {
                   <div key={b.id}
                     onClick={(e) => handleCardClick(e, b.id)}
                     title="Klik om details te openen"
-                    className="bg-white rounded-2xl border-l-4 border-[#007AFF] shadow-[0_1px_3px_rgba(0,0,0,0.08),0_4px_16px_rgba(0,0,0,0.04)] p-4 hover:shadow-[0_2px_8px_rgba(0,0,0,0.10),0_8px_24px_rgba(0,0,0,0.06)] transition-all cursor-pointer">
+                    className="bg-white rounded-2xl border-l-4 border-[#064C3D] shadow-[0_1px_3px_rgba(0,0,0,0.08),0_4px_16px_rgba(0,0,0,0.04)] p-4 hover:shadow-[0_2px_8px_rgba(0,0,0,0.10),0_8px_24px_rgba(0,0,0,0.06)] transition-all cursor-pointer">
                     {/* Bovenste rij: icoon + info + icoontjes */}
                     <div className="flex items-start gap-3">
                       <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 text-lg ${
-                        b.type_feest === 'Trouw' ? 'bg-pink-50' : 'bg-[#007AFF]/08'
+                        b.type_feest === 'Trouw' ? 'bg-pink-50' : 'bg-[#064C3D]/08'
                       }`}>
                         {b.type_feest === 'Trouw' ? '💍' : '🎉'}
                       </div>

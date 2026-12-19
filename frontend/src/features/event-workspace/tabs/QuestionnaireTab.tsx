@@ -20,7 +20,7 @@ export function QuestionnaireTab({ booking, onShowChanges }: { booking: Booking;
         <span className="text-sm font-semibold">{booking.status_vragenlijst ? 'Vragenlijst ingevuld' : 'Vragenlijst nog niet ingevuld'}</span>
       </div>
       <div className="flex flex-col sm:flex-row gap-2">
-        <a href={path} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 bg-[#007AFF] hover:bg-[#0066CC] text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors">
+        <a href={path} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 bg-[#064C3D] hover:bg-[#043B30] text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors">
           <ExternalLink size={15} /> Open klantpagina
         </a>
         <button onClick={copy} className="flex items-center justify-center gap-2 bg-gray-100 hover:bg-gray-200 text-gray-800 px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors">

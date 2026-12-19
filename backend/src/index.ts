@@ -4,6 +4,7 @@ import { logger } from 'hono/logger'
 import { bookingsRoutes } from './routes/bookings'
 import { remindersRoutes } from './routes/reminders'
 import { uploadsRoutes } from './routes/uploads'
+import { venueMediaRoutes } from './routes/venueMedia'
 import { calendarRoutes } from './routes/calendar'
 import { exportRoutes } from './routes/export'
 import { venuesRoutes } from './routes/venues'
@@ -11,6 +12,8 @@ import { templatesRoutes } from './routes/templates'
 import { mailRoutes } from './routes/mail'
 import { filesRoutes } from './routes/files'
 import { runGmailImport } from './lib/gmailIntake'
+import { partyTipsRoutes } from './routes/partyTips'
+import { contactsRoutes } from './routes/contacts'
 import { communicationRoutes } from './routes/communication'
 
 type Bindings = {
@@ -46,12 +49,15 @@ app.get('/health', (c) => c.json({ status: 'ok', timestamp: Date.now() }))
 app.route('/api/bookings', bookingsRoutes)
 app.route('/api/reminders', remindersRoutes)
 app.route('/api/uploads', uploadsRoutes)
+app.route('/api/venue-media', venueMediaRoutes)
 app.route('/api/calendar', calendarRoutes)
 app.route('/api/export', exportRoutes)
 app.route('/api/venues', venuesRoutes)
 app.route('/api/templates', templatesRoutes)
 app.route('/api/mail', mailRoutes)
 app.route('/api/communication', communicationRoutes)
+app.route('/api/contacts', contactsRoutes)
+app.route('/api/party-tips', partyTipsRoutes)
 app.route('/api/files', filesRoutes)
 
 // When this API is deployed together with the frontend assets, let React handle

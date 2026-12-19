@@ -1,3 +1,4 @@
+import { rankVenueSuggestions } from '../../../shared/venueMatching'
 import { Booking } from '../types/booking'
 import { Venue, VenueBooking, VenueSuggestion } from '../types/venue'
 import { BookingContractInfo } from '../features/event-workspace/types'
@@ -251,8 +252,7 @@ export function deleteLocalVenue(id: number): { success: boolean } {
 export function venueSuggestions(q: string): VenueSuggestion[] {
   const query = q.trim().toLowerCase()
   if (!query) return []
-  return localVenues()
-    .filter(v => v.naam.toLowerCase().includes(query) || (v.adres || '').toLowerCase().includes(query))
+  return rankVenueSuggestions(query, localVenues())
     .map(v => ({ id: v.id, naam: v.naam, adres: v.adres, booking_count: localBookings().filter(b => (b as any).venue_id === v.id || b.locatie_naam === v.naam).length }))
 }
 

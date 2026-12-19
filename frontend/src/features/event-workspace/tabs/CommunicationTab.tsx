@@ -1,24 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { Mail, MessageSquare } from 'lucide-react'
+import { ContactSettings, whatsappUrl, groupUrl } from '../components/ExtraContacts'
+import { adminRequest } from '../../admin/AdminSession'
 import { Booking } from '../../../types/booking'
 
 type Message = { id: string; threadId: string; sent: boolean; from: string; to: string; subject: string; date: number; body: string; canReply: boolean }
-type Page = { messages: Message[]; nextPage: string | null; contact: string }
+type Page = { messages: Message[]; nextPage: string | null; contact: string; contacts?: string[] }
 
 type Session = { trusted: boolean; unlocked: boolean }
 class CommunicationError extends Error {
   constructor(message: string, public readonly status: number) { super(message) }
 }
 const field = 'w-full rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-900'
-const primary = 'rounded-xl bg-[#007AFF] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50'
+const primary = 'rounded-xl bg-[#064C3D] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50'
 const secondary = 'rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 disabled:opacity-50'
 
-function whatsappUrl(value: string) {
-  let phone = value.trim().replace(/[\s().-]/g, '')
-  if (phone.startsWith('00')) phone = '+' + phone.slice(2)
-  if (phone.startsWith('0')) phone = '+32' + phone.slice(1)
-  return /^\+[1-9]\d{7,14}$/.test(phone) ? 'https://wa.me/' + phone.slice(1) : null
-}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch('/api/communication/' + path, {
@@ -46,6 +42,9 @@ function CommunicationContent({ booking }: { booking: Booking }) {
   const [unlocked, setUnlocked] = useState(false)
   const [messages, setMessages] = useState<Message[]>([])
   const [contact, setContact] = useState('')
+  const [contacts, setContacts] = useState<string[]>([])
+  const [recipients, setRecipients] = useState<string[]>([])
+  const [settings, setSettings] = useState<ContactSettings|null>(null)
   const [nextPage, setNextPage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [sending, setSending] = useState(false)
@@ -59,6 +58,14 @@ function CommunicationContent({ booking }: { booking: Booking }) {
   const controller = useRef<AbortController | null>(null)
   const sessionChannel = useRef<BroadcastChannel | null>(null)
   const whatsapp = whatsappUrl(booking.telefoon || '')
+  const whatsapp2 = settings && whatsappUrl(settings.second_phone)
+  const group = settings && groupUrl(settings.whatsapp_group)
+  useEffect(() => {
+    if (!unlocked) { setSettings(null); return }
+    let active = true
+    adminRequest<{contacts:ContactSettings}>('/api/contacts/' + booking.id).then(r => {if(active)setSettings(r.contacts)}).catch(()=>{})
+    return () => {active=false}
+  }, [booking.id, unlocked])
 
   async function load(page?: string) {
     controller.current?.abort()
@@ -68,7 +75,7 @@ function CommunicationContent({ booking }: { booking: Booking }) {
     try {
       const result = await request<Page>(booking.id + '/messages' + (page ? '?page=' + encodeURIComponent(page) : ''), { signal: active.signal })
       if (active.signal.aborted) return
-      setUnlocked(true); setContact(result.contact); setNextPage(result.nextPage)
+      setUnlocked(true); setContact(result.contact); setContacts(result.contacts || [result.contact]); setNextPage(result.nextPage)
       setMessages(previous => {
         if (!page) return result.messages
         return [...new Map([...previous, ...result.messages].map(mail => [mail.id, mail])).values()].sort((a, b) => b.date - a.date)
@@ -81,7 +88,7 @@ function CommunicationContent({ booking }: { booking: Booking }) {
     } finally { if (!active.signal.aborted) setBusy(false) }
   }
   function clearMail() {
-    setUnlocked(false); setMessages([]); setContact(''); setNextPage(null); setExpanded(null)
+    setUnlocked(false); setMessages([]); setContact(''); setContacts([]); setRecipients([]); setSettings(null); setNextPage(null); setExpanded(null)
     setComposer(false); setBody(''); setSubject(''); setReply(null); setNotice('')
   }
 
@@ -138,16 +145,18 @@ function CommunicationContent({ booking }: { booking: Booking }) {
 
   function compose(message: Message | null) {
     setReply(message)
+    const matching = message ? contacts.filter(email => Array.from((message.sent ? message.to : message.from).toLowerCase().matchAll(/[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}/g), m=>m[0]).includes(email)) : []
+    setRecipients(matching.length ? matching : settings?.auto_mail === 'both' ? contacts : settings?.auto_mail === 'secondary' && contacts[1] ? [contacts[1]] : [contacts[0] || contact].filter(Boolean))
     setSubject(message ? 'Re: ' + message.subject.replace(/^(Re:\s*)+/i, '') : '')
     setBody(''); setError(''); setNotice(''); setComposer(true)
   }
 
   async function send() {
-    if (!unlocked || sending || !body.trim() || !subject.trim()) return
-    if (!window.confirm('E-mail versturen naar ' + contact + '?')) return
+    if (!unlocked || sending || !body.trim() || !subject.trim() || !recipients.length) return
+    if (!window.confirm('E-mail versturen naar ' + recipients.join(', ') + '?')) return
     setSending(true); setError(''); setNotice('')
     try {
-      await request(booking.id + '/send', { method: 'POST', body: JSON.stringify({ contact, subject, body, replyId: reply?.id }) })
+      await request(booking.id + '/send', { method: 'POST', body: JSON.stringify({ contact: recipients.join(', '), subject, body, replyId: reply?.id }) })
       setComposer(false); setBody(''); setReply(null); setNotice('E-mail verzonden via Gmail.')
       await load()
     } catch (e) {
@@ -172,13 +181,16 @@ function CommunicationContent({ booking }: { booking: Booking }) {
   return (
     <div className="space-y-4">
       <section className="bg-white rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.08),0_4px_16px_rgba(0,0,0,0.04)] p-5">
-        <h2 className="font-bold text-gray-900 flex items-center gap-2"><MessageSquare size={18} className="text-[#007AFF]" /> Communicatie</h2>
+        <h2 className="font-bold text-gray-900 flex items-center gap-2"><MessageSquare size={18} className="text-[#064C3D]" /> Communicatie</h2>
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          {whatsapp && <a className="rounded-xl bg-green-50 px-4 py-2 text-sm font-semibold text-green-700" href={whatsapp} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>}
+          {whatsapp && <a className="rounded-xl bg-green-50 px-4 py-2 text-sm font-semibold text-green-700" href={whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp · {booking.naam_partner1 || 'Hoofdcontact'}</a>}
+          {whatsapp2 && <a className="rounded-xl bg-green-50 px-4 py-2 text-sm font-semibold text-green-700" href={whatsapp2} target="_blank" rel="noopener noreferrer">WhatsApp · {settings?.second_name || booking.naam_partner2 || 'Extra contact'}</a>}
+          {group && <a className="rounded-xl bg-green-50 px-4 py-2 text-sm font-semibold text-green-700" href={group} target="_blank" rel="noopener noreferrer">WhatsApp-groep</a>}
+          {settings && settings.preferred_channel !== 'email' && (settings.preferred_channel === 'group' ? group : settings.preferred_channel === 'whatsapp2' ? whatsapp2 : whatsapp) && <a className="rounded-xl bg-[#064C3D] text-white px-4 py-2 text-sm font-semibold" href={(settings.preferred_channel === 'group' ? group : settings.preferred_channel === 'whatsapp2' ? whatsapp2 : whatsapp) || undefined} target="_blank" rel="noopener noreferrer">Open voorkeursgesprek</a>}
           {unlocked && <><button className={primary} onClick={() => compose(null)} disabled={busy || sending}>Nieuwe e-mail</button><button className={secondary} onClick={() => void load()} disabled={busy || sending}>Vernieuwen</button><button className={secondary} onClick={() => void lock()} disabled={sending || authBusy}>Vergrendelen</button><button className={secondary} onClick={() => void lock(true)} disabled={sending || authBusy}>Apparaat vergeten</button></>}
         </div>
-        {whatsapp && <p className="mt-2 text-xs text-gray-500">WhatsApp opent het gesprek; berichten worden hier nog niet ingelezen.</p>}
-        <h3 className="mt-5 flex items-center gap-2 font-semibold text-gray-900"><Mail size={17} className="text-[#007AFF]" /> Gmail</h3>
+        {(whatsapp || whatsapp2 || group) && <p className="mt-2 text-xs text-gray-500">WhatsApp opent het gesprek; berichten worden hier nog niet ingelezen.</p>}
+        <h3 className="mt-5 flex items-center gap-2 font-semibold text-gray-900"><Mail size={17} className="text-[#064C3D]" /> Gmail</h3>
         {checking && <p className="mt-3 text-sm text-gray-500">Aanmelding controleren…</p>}
         {!checking && !unlocked && <form className="mt-3 space-y-3" onSubmit={e => { e.preventDefault(); void openGmail() }}>
           <p className="text-sm text-gray-500">{trusted ? 'Ontgrendel Gmail met je viercijferige PIN.' : 'Meld dit apparaat eenmalig aan met je lange wachtwoord en kies een PIN van vier cijfers. Dit apparaat blijft 30 dagen vertrouwd.'}</p>
@@ -193,20 +205,20 @@ function CommunicationContent({ booking }: { booking: Booking }) {
         {error && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         {notice && <p role="status" className="mt-3 rounded-xl bg-green-50 p-3 text-sm text-green-700">{notice}</p>}
         {unlocked && <>
-          <p className="mt-2 text-xs text-gray-500">Ontvangen en verzonden via Gmail · {contact}</p>
+          <p className="mt-2 text-xs text-gray-500">Ontvangen en verzonden via Gmail · {contacts.join(', ')}</p>
           {composer && <form onSubmit={e => { e.preventDefault(); void send() }} className="mt-4 space-y-3 rounded-2xl border border-blue-100 bg-blue-50/40 p-4">
             <h4 className="font-semibold text-gray-900">{reply ? 'E-mail beantwoorden' : 'Nieuwe e-mail'}</h4>
-            <p className="text-xs text-gray-600">Aan: {contact}</p>
+            <fieldset className="space-y-1"><legend className="text-xs font-semibold text-gray-600">Aan</legend>{contacts.map(email=><label key={email} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={recipients.includes(email)} onChange={e=>setRecipients(list=>e.target.checked?[...new Set([...list,email])]:list.filter(v=>v!==email))}/>{email}</label>)}</fieldset>
             <label className="block text-xs font-semibold text-gray-700">Onderwerp<input className={field + ' mt-1'} required maxLength={250} value={subject} onChange={e => setSubject(e.target.value)} readOnly={!!reply} /></label>
             <label className="block text-xs font-semibold text-gray-700">Bericht<textarea className={field + ' mt-1 min-h-40'} required maxLength={30000} value={body} onChange={e => setBody(e.target.value)} /></label>
-            <div className="flex flex-wrap gap-2"><button className={primary} disabled={sending || !body.trim() || !subject.trim()}>{sending ? 'Versturen…' : 'Versturen'}</button><button type="button" className={secondary} disabled={sending} onClick={() => setComposer(false)}>Annuleren</button></div>
+            <div className="flex flex-wrap gap-2"><button className={primary} disabled={sending || !body.trim() || !subject.trim() || !recipients.length}>{sending ? 'Versturen…' : 'Versturen'}</button><button type="button" className={secondary} disabled={sending} onClick={() => setComposer(false)}>Annuleren</button></div>
           </form>}
           {busy && <p role="status" className="mt-4 text-sm text-gray-500">E-mails ophalen…</p>}
           {!busy && !messages.length && <p className="mt-4 text-sm text-gray-500">Geen Gmail-berichten gevonden voor dit e-mailadres.</p>}
           <div className="mt-4 space-y-2">
             {messages.map(mail => <article key={mail.id} className="rounded-xl border border-gray-200 overflow-hidden">
               <button type="button" aria-expanded={expanded === mail.id} className="w-full p-3 text-left" onClick={() => setExpanded(expanded === mail.id ? null : mail.id)}>
-                <div className="flex flex-wrap justify-between gap-1 text-xs"><span className={mail.sent ? 'text-green-700' : 'text-blue-700'}>{mail.sent ? 'Verzonden' : 'Ontvangen'}</span><span className="text-gray-500">{mail.date ? new Date(mail.date).toLocaleString('nl-BE') : ''}</span></div>
+                <div className="flex flex-wrap justify-between gap-1 text-xs"><span className={mail.sent ? 'text-green-700' : 'text-blue-700'}>{mail.sent ? 'E-mail verzonden' : 'E-mail ontvangen'}</span><span className="text-gray-500">{mail.date ? new Date(mail.date).toLocaleString('nl-BE') : ''}</span></div>
                 <div className="mt-1 break-words font-semibold text-sm text-gray-900">{mail.subject}</div>
                 <div className="mt-1 truncate text-xs text-gray-500">{mail.sent ? mail.to : mail.from}</div>
               </button>

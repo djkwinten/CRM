@@ -71,7 +71,8 @@ function mimeSubject(value: string): string {
   return chunks.map(chunk => '=?UTF-8?B?' + encodeBase64(chunk) + '?=').join('\r\n ')
 }
 export function buildMail(from: string, to: string, subject: string, body: string, original?: GmailMessage): { raw: string; threadId?: string } {
-  if (normalizeEmail(from) !== from || normalizeEmail(to) !== to || !from || !to) throw new Error('Ongeldig e-mailadres')
+  const targets = to.split(',').map(v => v.trim())
+  if (normalizeEmail(from) !== from || !from || targets.length > 2 || targets.some(v => !v || normalizeEmail(v) !== v)) throw new Error('Ongeldig e-mailadres')
   const headers = ['From: ' + from, 'To: ' + to, 'Subject: ' + mimeSubject(subject), 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64']
   if (original) {
     const id = safeMessageIds(header(original, 'Message-ID'))[0]

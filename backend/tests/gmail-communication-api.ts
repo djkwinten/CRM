@@ -6,7 +6,7 @@ async function run() {
   const password = 'unpredictable-demo-secret-1234'
   const contact = 'client@example.com'
   const env = {
-    DB: { prepare: (_sql: string) => ({ bind: (_id: number) => ({ first: async () => ({ email: contact }) }) }) } as unknown as D1Database,
+    DB: { prepare: (sql: string) => ({ bind: (..._args: unknown[]) => ({ run: async () => ({meta:{changes:0}}), first: async () => sql.includes('booking_contacts') ? ({ second_email: 'partner@example.com' }) : ({ email: contact }) }) }) } as unknown as D1Database,
     GMAIL_CLIENT_ID: 'test-client', GMAIL_CLIENT_SECRET: 'test-secret', GMAIL_COMMUNICATION_REFRESH_TOKEN: 'test-refresh',
     GMAIL_COMMUNICATION_PASSWORD: password, GMAIL_ACCOUNT: 'djkwinten@gmail.com',
   }
@@ -35,6 +35,7 @@ async function run() {
     }
     if (url.pathname.endsWith('/messages')) {
       assert.match(url.searchParams.get('q') || '', /from:"client@example.com"/)
+      assert.match(url.searchParams.get('q') || '', /from:"partner@example.com"/)
       return json({ messages: [{ id: 'm1' }, { id: 'private' }], nextPageToken: 'next-page' })
     }
     if (url.pathname.endsWith('/messages/m1')) return json(incoming)
@@ -67,6 +68,9 @@ async function run() {
     assert.equal(sentThread, 't1')
     assert.match(sentRaw, /To: client@example.com\r\n/)
     assert.match(sentRaw, /In-Reply-To: <123@example.com>/)
+    response = await send(contact + ', partner@example.com', 'm1')
+    assert.equal(response.status, 200)
+    assert.match(sentRaw, /To: client@example.com, partner@example.com\r\n/)
     console.log('Gmail communication API tests passed (mocked Gmail and D1)')
   } finally { globalThis.fetch = originalFetch }
 }

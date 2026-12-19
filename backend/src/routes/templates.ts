@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { automaticRecipients } from '../lib/bookingContacts'
 import { query, queryOne, execute } from '../lib/db'
 import { DEFAULT_EMAIL_TEMPLATES, EmailTemplate, TemplateKey, readCloudTemplates, upsertCloudTemplate } from '../lib/cloudTemplates'
 import { findCloudBooking, patchCloudBooking } from '../lib/cloudBookings'
@@ -149,7 +150,7 @@ async function buildPreview(env: Bindings, requestUrl: string, key: string, book
   )
   const html = `<!DOCTYPE html><html lang="nl"><body style="margin:0;padding:0;background:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;"><table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px;"><tr><td align="center"><table width="600" style="max-width:600px;width:100%;background:white;border-radius:18px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.08);"><tr><td style="background:linear-gradient(135deg,#111827,#374151);padding:28px 32px;color:white;"><h1 style="margin:0;font-size:24px;">DJ Kwinten</h1><p style="margin:6px 0 0;color:rgba(255,255,255,.7);font-size:14px;">Boekingsbeheer</p></td></tr><tr><td style="padding:32px;">${bodyToHtml(linkedBody)}</td></tr><tr><td style="background:#f9fafb;padding:16px 32px;border-top:1px solid #e5e7eb;color:#9ca3af;font-size:11px;">Verstuurd door DJ Kwinten via DJ Manager</td></tr></table></td></tr></table></body></html>`
 
-  return { template, booking, to: booking.email, subject, body, plainTextBody, html }
+  return { template, booking, to: await automaticRecipients(env, booking), subject, body, plainTextBody, html }
 }
 
 templatesRoutes.get('/', async (c) => {

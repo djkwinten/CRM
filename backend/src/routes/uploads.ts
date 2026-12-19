@@ -1,4 +1,6 @@
 import { Hono } from 'hono'
+import { TIP_MEDIA_PREFIX } from './partyTips'
+import { isPrivateVenueMediaKey } from './venueMedia'
 
 type Bindings = {
   STORAGE?: R2Bucket
@@ -49,6 +51,7 @@ uploadsRoutes.get('/:key{.+}', async (c) => {
   if (!storage) return c.json({ error: 'Storage not configured' }, 500)
 
   const key = c.req.param('key')
+  if (isPrivateVenueMediaKey(key) || key.startsWith(TIP_MEDIA_PREFIX)) return c.json({ error: 'Not found' }, 404)
   const object = await storage.get(key)
   if (!object) return c.json({ error: 'Not found' }, 404)
 

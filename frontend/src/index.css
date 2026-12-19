@@ -1,16 +1,109 @@
 @import "tailwindcss";
 
-/* ── Apple Light Design System ── */
+@theme {
+  --color-blue-50: #F0F7F4;
+  --color-blue-100: #DCECE4;
+  --color-blue-200: #BCD7C9;
+  --color-blue-300: #91BFA9;
+  --color-blue-400: #5E9F87;
+  --color-blue-500: #287C64;
+  --color-blue-600: #10634F;
+  --color-blue-700: #064C3D;
+  --color-blue-800: #064136;
+  --color-blue-900: #05372C;
+  --color-blue-950: #03251D;
+  --color-teal-50: #F0F7F4;
+  --color-teal-100: #DCECE4;
+  --color-teal-200: #BCD7C9;
+  --color-teal-300: #91BFA9;
+  --color-teal-400: #5E9F87;
+  --color-teal-500: #287C64;
+  --color-teal-600: #10634F;
+  --color-teal-700: #064C3D;
+  --color-teal-800: #064136;
+  --color-teal-900: #05372C;
+  --color-teal-950: #03251D;
+  --color-cyan-50: #F0F7F4;
+  --color-cyan-100: #DCECE4;
+  --color-cyan-200: #BCD7C9;
+  --color-cyan-300: #91BFA9;
+  --color-cyan-400: #5E9F87;
+  --color-cyan-500: #287C64;
+  --color-cyan-600: #10634F;
+  --color-cyan-700: #064C3D;
+  --color-cyan-800: #064136;
+  --color-cyan-900: #05372C;
+  --color-cyan-950: #03251D;
+  --color-pink-50: #FBF7EC;
+  --color-pink-100: #F4ECD9;
+  --color-pink-200: #E9D7AC;
+  --color-pink-300: #D9BD83;
+  --color-pink-400: #C5A059;
+  --color-pink-500: #A78036;
+  --color-pink-600: #92703A;
+  --color-pink-700: #77561F;
+  --color-pink-800: #634717;
+  --color-pink-900: #533A13;
+  --color-pink-950: #39270C;
+  --color-rose-50: #FBF7EC;
+  --color-rose-100: #F4ECD9;
+  --color-rose-200: #E9D7AC;
+  --color-rose-300: #D9BD83;
+  --color-rose-400: #C5A059;
+  --color-rose-500: #A78036;
+  --color-rose-600: #92703A;
+  --color-rose-700: #77561F;
+  --color-rose-800: #634717;
+  --color-rose-900: #533A13;
+  --color-rose-950: #39270C;
+  --color-purple-50: #FBF7EC;
+  --color-purple-100: #F4ECD9;
+  --color-purple-200: #E9D7AC;
+  --color-purple-300: #D9BD83;
+  --color-purple-400: #C5A059;
+  --color-purple-500: #A78036;
+  --color-purple-600: #92703A;
+  --color-purple-700: #77561F;
+  --color-purple-800: #634717;
+  --color-purple-900: #533A13;
+  --color-purple-950: #39270C;
+  --color-indigo-50: #F0F7F4;
+  --color-indigo-100: #DCECE4;
+  --color-indigo-200: #BCD7C9;
+  --color-indigo-300: #91BFA9;
+  --color-indigo-400: #5E9F87;
+  --color-indigo-500: #287C64;
+  --color-indigo-600: #10634F;
+  --color-indigo-700: #064C3D;
+  --color-indigo-800: #064136;
+  --color-indigo-900: #05372C;
+  --color-indigo-950: #03251D;
+  --color-violet-50: #FBF7EC;
+  --color-violet-100: #F4ECD9;
+  --color-violet-200: #E9D7AC;
+  --color-violet-300: #D9BD83;
+  --color-violet-400: #C5A059;
+  --color-violet-500: #A78036;
+  --color-violet-600: #92703A;
+  --color-violet-700: #77561F;
+  --color-violet-800: #634717;
+  --color-violet-900: #533A13;
+  --color-violet-950: #39270C;
+}
+@keyframes fade-in { from { opacity: .35; } to { opacity: 1; } }
+
+
+/* ── Emerald & Gold Design System ── */
 :root {
-  --color-bg-primary:    #F2F2F7;
+  --color-bg-primary:    #F8F7F2;
   --color-bg-card:       #FFFFFF;
-  --color-bg-input:      #F2F2F7;
+  --color-bg-input:      #F8F7F2;
   --color-text-primary:  #1C1C1E;
   --color-text-secondary:#3C3C43;
   --color-text-tertiary: #8E8E93;
   --color-border:        #E5E5EA;
-  --color-blue:          #007AFF;
-  --color-blue-dark:     #0066CC;
+  --color-blue:          #064C3D;
+  --color-blue-dark:     #043B30;
   --color-green:         #34C759;
   --color-red:           #FF3B30;
   --color-orange:        #FF9500;
@@ -24,7 +117,7 @@
 /* ── Base typography ── */
 body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
-  background-color: #F2F2F7;
+  background-color: #F8F7F2;
   color: #1C1C1E;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;

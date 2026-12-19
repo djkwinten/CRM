@@ -18,11 +18,11 @@ export function BlankForm() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F2F2F7] flex items-center justify-center p-6">
+    <div className="min-h-screen bg-[#F8F7F2] flex items-center justify-center p-6">
       <div className="bg-white rounded-2xl p-8 w-full max-w-sm shadow-[0_4px_24px_rgba(0,0,0,0.10)]">
         <div className="text-center mb-6">
-          <div className="w-14 h-14 bg-[#007AFF]/10 rounded-2xl flex items-center justify-center mx-auto mb-3">
-            <FileDown size={28} className="text-[#007AFF]" />
+          <div className="w-14 h-14 bg-[#064C3D]/10 rounded-2xl flex items-center justify-center mx-auto mb-3">
+            <FileDown size={28} className="text-[#064C3D]" />
           </div>
           <h1 className="text-xl font-bold text-gray-900">Invulbaar Formulier</h1>
           <p className="text-sm text-gray-500 mt-1">Download een PDF die je digitaal kunt invullen op iPad, iPhone of computer.</p>

@@ -20,6 +20,7 @@ export interface Booking {
   btw_nr?: string
   email: string
   telefoon: string
+  venue_id?: number | null
   locatie_naam?: string
   locatie_adres?: string
   aantal_gasten?: number

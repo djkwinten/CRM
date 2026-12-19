@@ -121,7 +121,7 @@ export function Reminders() {
   const pendingTodos = todos.filter(t => !t.done).length
 
   return (
-    <div className="min-h-screen bg-[#F2F2F7]">
+    <div className="min-h-screen bg-[#F8F7F2]">
       {/* Header */}
       <header className="sticky top-0 z-40">
         <div className="bg-gradient-to-r from-orange-400 via-orange-500 to-amber-400 px-4 sm:px-6 pb-4 safe-top">
@@ -151,10 +151,10 @@ export function Reminders() {
         {/* ── To-do sectie ── */}
         <div className="bg-white rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.08),0_4px_16px_rgba(0,0,0,0.04)] p-5 space-y-3">
           <h2 className="font-semibold text-gray-900 flex items-center gap-2">
-            <CheckSquare size={16} className="text-[#007AFF]" />
+            <CheckSquare size={16} className="text-[#064C3D]" />
             To-do's
             {pendingTodos > 0 && (
-              <span className="ml-1 text-xs font-medium bg-[#007AFF]/10 text-[#007AFF] px-2 py-0.5 rounded-full">{pendingTodos}</span>
+              <span className="ml-1 text-xs font-medium bg-[#064C3D]/10 text-[#064C3D] px-2 py-0.5 rounded-full">{pendingTodos}</span>
             )}
           </h2>
 
@@ -166,10 +166,10 @@ export function Reminders() {
               value={newTodo}
               onChange={e => setNewTodo(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') void handleAddTodo() }}
-              className="flex-1 bg-gray-50 border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 transition-all"
+              className="flex-1 bg-gray-50 border border-gray-200 text-gray-900 placeholder-gray-400 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 transition-all"
             />
             <button onClick={() => void handleAddTodo()}
-              className="flex items-center gap-1.5 bg-[#007AFF] hover:bg-[#0066CC] text-white px-3 py-2 rounded-xl text-sm font-semibold transition-colors">
+              className="flex items-center gap-1.5 bg-[#064C3D] hover:bg-[#043B30] text-white px-3 py-2 rounded-xl text-sm font-semibold transition-colors">
               <Plus size={15} />
             </button>
           </div>
@@ -181,7 +181,7 @@ export function Reminders() {
             <ul className="space-y-1.5">
               {todos.map(t => (
                 <li key={`${t.source || 'local'}-${t.id}`} className="flex items-center gap-2 group">
-                  <button onClick={() => void handleToggleTodo(t)} className="flex-shrink-0 text-gray-400 hover:text-[#007AFF] transition-colors">
+                  <button onClick={() => void handleToggleTodo(t)} className="flex-shrink-0 text-gray-400 hover:text-[#064C3D] transition-colors">
                     {t.done ? <CheckSquare size={18} className="text-[#34C759]" /> : <Square size={18} />}
                   </button>
                   <span className={`flex-1 text-sm ${t.done ? 'line-through text-gray-400' : 'text-gray-800'}`}>
@@ -204,7 +204,7 @@ export function Reminders() {
             <div className="text-xs text-gray-400 mt-1">Opvolging nodig</div>
           </div>
           <div className="bg-white rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.08),0_4px_16px_rgba(0,0,0,0.04)] p-4 text-center">
-            <div className="text-2xl font-bold text-[#007AFF]">{alreadySent.length}</div>
+            <div className="text-2xl font-bold text-[#064C3D]">{alreadySent.length}</div>
             <div className="text-xs text-gray-400 mt-1">Mail handmatig verstuurd</div>
           </div>
           <div className="bg-white rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.08),0_4px_16px_rgba(0,0,0,0.04)] p-4 text-center">
@@ -217,10 +217,10 @@ export function Reminders() {
         <div className="bg-white rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.08),0_4px_16px_rgba(0,0,0,0.04)] p-4 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-semibold text-gray-700 flex items-center gap-1.5 mr-1">
-              <Play size={13} className="text-[#007AFF]" /> Todo-acties
+              <Play size={13} className="text-[#064C3D]" /> Todo-acties
             </span>
             <button onClick={handleRunCheck} disabled={running}
-              className="flex items-center gap-1.5 bg-[#007AFF] hover:bg-[#0066CC] disabled:opacity-50 text-white px-3 py-1.5 rounded-lg font-semibold text-xs transition-colors">
+              className="flex items-center gap-1.5 bg-[#064C3D] hover:bg-[#043B30] disabled:opacity-50 text-white px-3 py-1.5 rounded-lg font-semibold text-xs transition-colors">
               {running
                 ? <><RefreshCw size={13} className="animate-spin" /> Bezig...</>
                 : <><Send size={13} /> Todo-check</>}
@@ -229,7 +229,7 @@ export function Reminders() {
 
           {lastResult && (
             <div className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-600">
-              ✅ Check klaar — <strong>{lastResult.checked}</strong> gecontroleerd, <strong className="text-[#007AFF]">{lastResult.sent}</strong> todo{lastResult.sent !== 1 ? "'s" : ''} aangemaakt
+              ✅ Check klaar — <strong>{lastResult.checked}</strong> gecontroleerd, <strong className="text-[#064C3D]">{lastResult.sent}</strong> todo{lastResult.sent !== 1 ? "'s" : ''} aangemaakt
             </div>
           )}
         </div>

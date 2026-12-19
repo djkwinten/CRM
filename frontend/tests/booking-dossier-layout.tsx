@@ -1,0 +1,45 @@
+import React from "react"
+Object.assign(globalThis, { React })
+import { renderToStaticMarkup } from 'react-dom/server'
+import { readFileSync } from 'node:fs'
+import { BookingStatusPills } from '../src/features/event-workspace/components/BookingStatusPills'
+import { WorkspaceTabs } from '../src/features/event-workspace/components/WorkspaceTabs'
+import { strict as assert } from 'node:assert'
+
+const nav = renderToStaticMarkup(<WorkspaceTabs active="communicatie" onChange={() => {}} />)
+assert.equal((nav.match(/<button/g) || []).length, 4)
+assert.equal((nav.match(/aria-current="page"/g) || []).length, 1)
+for (const label of ['Overzicht', 'Contract', 'Bestanden', 'Berichten', 'Communicatie']) assert.ok(nav.includes(label), label)
+assert.ok(!nav.includes('Vragenlijst'))
+assert.ok(nav.includes('grid-cols-4'))
+assert.ok(nav.includes('fixed bottom-0'))
+assert.ok(nav.includes('lg:static'))
+assert.ok(nav.includes('env(safe-area-inset-bottom)'))
+
+const detail = readFileSync(new URL('../src/pages/BookingDetail.tsx', import.meta.url), 'utf8')
+assert.ok(detail.includes('lg:grid-cols-[230px_minmax(0,1fr)]'))
+assert.ok(detail.includes('{editSection && <div'))
+assert.ok(detail.includes("Niet-opgeslagen wijzigingen verwerpen?"))
+assert.ok(detail.includes('if (editDirty && !confirm('))
+assert.ok(detail.includes('onSavingChange={setContractInfoSaving}'))
+assert.ok(detail.includes('calculateBookingPricing(booking)'))
+const contract = readFileSync(new URL('../src/features/event-workspace/tabs/ContractInfoTab.tsx', import.meta.url), 'utf8')
+assert.ok(contract.includes('if (editing) return <ContractInfoForm'))
+assert.ok(contract.includes('enableAutosave={false}'))
+assert.ok(contract.includes('preserveManualBasisPrice'))
+assert.ok(!detail.includes('Contactgegevens'), 'Contactgegevens horen niet meer thuis in het overzicht of de zijbalk')
+assert.ok(contract.includes("title: 'Contactgegevens'"), 'Contactgegevens blijven beschikbaar bij Contract Info')
+for (const label of ['Bedrijf', 'Back-up contact', 'Back-up telefoon']) assert.ok(contract.includes(label), label)
+for (const color of ['from-amber-800 to-orange-700', 'from-[#77561F] to-[#9A7536]', 'from-[#064C3D] via-[#126C59] to-[#064C3D]']) assert.ok(detail.includes(color), color)
+const pills = renderToStaticMarkup(<BookingStatusPills booking={{ status_contract: 1, status_voorschot: 0, status_vragenlijst: 1 }} />)
+for (const label of ['Contract', 'Voorschot', 'Vragenlijst', 'In orde', 'Nog open']) assert.ok(pills.includes(label), label)
+assert.ok(pills.includes('bg-green-100 border-green-300 text-green-900'))
+assert.ok(pills.includes('bg-red-100 border-red-300 text-red-900'))
+assert.ok(!/<button|<a[\s>]|tabindex=|role="button"/i.test(pills), 'Statuspills zijn niet interactief')
+assert.ok(detail.includes('<BookingStatusPills booking={booking} />'))
+assert.ok(detail.includes("Vragenlijst aangepast · Bekijk wijzigingen"))
+assert.ok(!detail.includes('>Prijs</h2>'), 'Prijsgegevens horen niet meer thuis in het overzicht')
+assert.ok(!detail.includes('formatEuro(pricingSummary.totaalprijs)'), 'Geen totaalprijs in het overzicht')
+assert.ok(detail.includes('Prijsoverzicht') && detail.includes("key: 'prijs'"), 'Prijsoverzicht en bewerkmodus blijven beschikbaar')
+assert.ok(detail.includes('Prijswijziging na contract: controleer het bestaande contract.'), 'Belangrijke prijswijzigingswaarschuwing blijft behouden')
+console.log('booking dossier layout: ok')

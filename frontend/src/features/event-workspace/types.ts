@@ -1,4 +1,4 @@
-export type WorkspaceTab = 'overzicht' | 'contract' | 'vragenlijst' | 'bestanden' | 'communicatie'
+export type WorkspaceTab = 'overzicht' | 'contract' | 'bestanden' | 'communicatie'
 
 export interface BookingContractInfo {
   id?: number

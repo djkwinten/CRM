@@ -63,9 +63,9 @@ export function CalendarView({
               onClick={() => onSelectDay?.(day)}
               className={`flex flex-col items-center py-1 rounded-xl transition-all cursor-pointer ${
                 isSelected
-                  ? 'bg-[#007AFF]'
+                  ? 'bg-[#064C3D]'
                   : today
-                  ? 'bg-[#007AFF]/10'
+                  ? 'bg-[#064C3D]/10'
                   : hasBooking
                   ? 'hover:bg-gray-100'
                   : 'hover:bg-gray-50'
@@ -75,7 +75,7 @@ export function CalendarView({
                 isSelected
                   ? 'text-white font-bold'
                   : today
-                  ? 'text-[#007AFF] font-bold'
+                  ? 'text-[#064C3D] font-bold'
                   : 'text-gray-600'
               }`}>
                 {format(day, 'd')}

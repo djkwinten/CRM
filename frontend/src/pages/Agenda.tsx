@@ -58,9 +58,9 @@ export function Agenda() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F2F2F7]">
+    <div className="min-h-screen bg-[#F8F7F2]">
       <header className="sticky top-0 z-40">
-        <div className="bg-gradient-to-r from-[#007AFF] via-[#5856D6] to-[#AF52DE] px-4 sm:px-6 pb-4 safe-top">
+        <div className="bg-gradient-to-r from-[#064C3D] via-[#126C59] to-[#064C3D] px-4 sm:px-6 pb-4 safe-top">
           <div className="max-w-4xl mx-auto flex items-center gap-4 pt-4">
             <div className="flex items-center gap-3 flex-1">
               <div className="w-9 h-9 bg-white/20 backdrop-blur-sm rounded-xl flex items-center justify-center">
@@ -129,7 +129,7 @@ export function Agenda() {
                               } ${isHighlighted ? (isAanvraag ? 'bg-orange-50' : 'bg-red-50') : 'hover:bg-gray-50'} ${idx > 0 ? 'border-t border-gray-100' : ''}`}
                             >
                               <div className={`flex-shrink-0 w-11 text-center rounded-xl py-1 ${
-                                isHighlighted ? 'bg-[#007AFF]/10' : ''
+                                isHighlighted ? 'bg-[#064C3D]/10' : ''
                               }`}>
                                 {day ? (
                                   <>

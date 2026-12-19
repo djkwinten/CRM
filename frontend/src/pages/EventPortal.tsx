@@ -1,3 +1,4 @@
+import { TipsSlideshow, type PublicTip } from '../features/party-tips/TipsSlideshow'
 import { useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { Calendar, CheckCircle2, ClipboardList, FileText, FolderOpen, MessageSquare, ExternalLink, Download, Lock, X } from 'lucide-react'
@@ -55,14 +56,15 @@ export function EventPortal() {
   const [contractInfo, setContractInfo] = useState<BookingContractInfo | null>(null)
   const [loading, setLoading] = useState(true)
   const [pdfLoading, setPdfLoading] = useState<'contract' | 'factuur' | null>(null)
-  const [activeSection, setActiveSection] = useState<'contract' | 'vragenlijst' | 'bestanden' | 'communicatie' | null>(null)
+  const [tips,setTips]=useState<PublicTip[]>([])
+  const [activeSection, setActiveSection] = useState<'contract' | 'vragenlijst' | 'bestanden' | 'communicatie' | 'feesttips' | null>(null)
   const [showFirstContractPopup, setShowFirstContractPopup] = useState(false)
   const [manualFiles, setManualFiles] = useState<BookingFile[]>([])
   const [contractInfoSubmitted, setContractInfoSubmitted] = useState(false)
 
   useEffect(() => {
     const section = searchParams.get('section')
-    if (section === 'contract' || section === 'vragenlijst' || section === 'bestanden' || section === 'communicatie') {
+    if (section === 'contract' || section === 'vragenlijst' || section === 'bestanden' || section === 'communicatie' || section === 'feesttips') {
       setActiveSection(section)
     }
   }, [searchParams])
@@ -70,6 +72,9 @@ export function EventPortal() {
   useEffect(() => {
     if (!slug) return
     setLoading(true)
+    setTips([])
+    let cancelled = false
+    fetch('/api/party-tips/public/'+encodeURIComponent(slug),{cache:'no-store'}).then(r=>r.ok?r.json():{tips:[]}).then(data=>{if(!cancelled)setTips(data.tips||[])}).catch(()=>{})
     getBooking(slug).then(async b => {
       setBooking(b)
       if (b) {
@@ -94,10 +99,11 @@ export function EventPortal() {
       }
       setLoading(false)
     })
+    return () => { cancelled = true }
   }, [slug])
 
-  if (loading) return <div className="min-h-screen bg-[#F2F2F7] flex items-center justify-center text-gray-400 animate-pulse">Eventpagina laden...</div>
-  if (!booking) return <div className="min-h-screen bg-[#F2F2F7] flex items-center justify-center text-gray-500">Eventpagina niet gevonden</div>
+  if (loading) return <div className="min-h-screen bg-[#F8F7F2] flex items-center justify-center text-gray-400 animate-pulse">Eventpagina laden...</div>
+  if (!booking) return <div className="min-h-screen bg-[#F8F7F2] flex items-center justify-center text-gray-500">Eventpagina niet gevonden</div>
 
   const title = booking.portal_title || booking.naam_organisator || 'Jullie eventpagina'
   const questionnairePath = booking.slug ? `/vragenlijst/${booking.slug}?direct=1` : `/formulier/${booking.id}?direct=1`
@@ -165,10 +171,10 @@ export function EventPortal() {
 
 
   return (
-    <div className="min-h-screen bg-[#F2F2F7]">
-      <header className="bg-gradient-to-r from-[#007AFF] via-[#5856D6] to-[#AF52DE] px-4 sm:px-6 pb-8 pt-6 text-white">
+    <div className="min-h-screen bg-[#F8F7F2]">
+      <header className="bg-gradient-to-r from-[#064C3D] via-[#126C59] to-[#064C3D] px-4 sm:px-6 pb-8 pt-6 text-white">
         <div className="max-w-3xl mx-auto">
-          <p className="text-xs uppercase tracking-wider text-white/60 font-semibold">DJ Kwinten · Eventpagina</p>
+          <p className="text-xs uppercase tracking-wider text-[#E9D7AC] font-semibold">DJ Kwinten · Eventpagina</p>
           <h1 className="text-2xl sm:text-3xl font-bold mt-2">{title}</h1>
           <p className="text-sm text-white/75 mt-1 flex items-center gap-2">
             <Calendar size={14} /> {booking.feest_datum || 'Datum nog aan te vullen'} · {booking.type_feest}
@@ -183,14 +189,14 @@ export function EventPortal() {
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <button onClick={() => setActiveSection(activeSection === 'contract' ? null : 'contract')} className="text-left bg-white rounded-2xl p-4 shadow-sm border border-transparent hover:border-[#007AFF] transition-colors">
-            <FileText size={20} className="text-[#007AFF] mb-2" />
+          <button onClick={() => setActiveSection(activeSection === 'contract' ? null : 'contract')} className="text-left bg-white rounded-2xl p-4 shadow-sm border border-transparent hover:border-[#064C3D] transition-colors">
+            <FileText size={20} className="text-[#064C3D] mb-2" />
             <p className="font-bold text-gray-900 text-sm">Contract Info</p>
             <p className="text-xs text-gray-400 mt-0.5">Korte basisinfo</p>
           </button>
           {customerTabsUnlocked ? (
-            <button onClick={openQuestionnaireSection} className="text-left bg-white rounded-2xl p-4 shadow-sm border border-transparent hover:border-[#007AFF] transition-colors">
-              <ClipboardList size={20} className="text-[#007AFF] mb-2" />
+            <button onClick={openQuestionnaireSection} className="text-left bg-white rounded-2xl p-4 shadow-sm border border-transparent hover:border-[#064C3D] transition-colors">
+              <ClipboardList size={20} className="text-[#064C3D] mb-2" />
               <p className="font-bold text-gray-900 text-sm">Vragenlijst</p>
               <p className="text-xs text-gray-400 mt-0.5 leading-relaxed">Kan vanaf nu ingevuld en later aangepast worden. Een maand voor het feest maken we intern een opvolgtaak aan.</p>
             </button>
@@ -202,8 +208,8 @@ export function EventPortal() {
             </div>
           )}
           {customerTabsUnlocked ? (
-            <button onClick={() => setActiveSection(activeSection === 'bestanden' ? null : 'bestanden')} className="text-left bg-white rounded-2xl p-4 shadow-sm border border-transparent hover:border-[#007AFF] transition-colors">
-              <FolderOpen size={20} className="text-[#007AFF] mb-2" />
+            <button onClick={() => setActiveSection(activeSection === 'bestanden' ? null : 'bestanden')} className="text-left bg-white rounded-2xl p-4 shadow-sm border border-transparent hover:border-[#064C3D] transition-colors">
+              <FolderOpen size={20} className="text-[#064C3D] mb-2" />
               <p className="font-bold text-gray-900 text-sm">Bestanden</p>
               <p className="text-xs text-gray-400 mt-0.5">Contract, factuur & bijlagen</p>
             </button>
@@ -215,8 +221,8 @@ export function EventPortal() {
             </button>
           )}
           {customerTabsUnlocked ? (
-            <button onClick={() => setActiveSection(activeSection === 'communicatie' ? null : 'communicatie')} className="text-left bg-white rounded-2xl p-4 shadow-sm border border-transparent hover:border-[#007AFF] transition-colors">
-              <MessageSquare size={20} className="text-[#007AFF] mb-2" />
+            <button onClick={() => setActiveSection(activeSection === 'communicatie' ? null : 'communicatie')} className="text-left bg-white rounded-2xl p-4 shadow-sm border border-transparent hover:border-[#064C3D] transition-colors">
+              <MessageSquare size={20} className="text-[#064C3D] mb-2" />
               <p className="font-bold text-gray-900 text-sm">Communicatie</p>
               <p className="text-xs text-gray-400 mt-0.5">Later beschikbaar</p>
             </button>
@@ -227,12 +233,14 @@ export function EventPortal() {
               <p className="text-xs text-gray-400 mt-0.5">Eerst Contract Info invullen</p>
             </button>
           )}
+          {tips.length > 0 && <button onClick={() => setActiveSection(activeSection === 'feesttips' ? null : 'feesttips')} className="text-left bg-white rounded-2xl p-4 shadow-sm border border-[#E9D7AC] hover:border-[#C5A059] transition-colors"><span className="text-[#92703A] text-xl">✦</span><p className="font-bold text-[#064C3D] text-sm">Feesttips</p><p className="text-xs text-gray-500 mt-1">Haal alles uit jullie feest</p></button>}
         </div>
+        {activeSection === 'feesttips' && tips.length > 0 && <TipsSlideshow tips={tips}/>}
 
         {activeSection === 'contract' && (
         <section id="contract-info">
           <div className="flex items-center gap-2 mb-2 px-1">
-            <FileText size={16} className="text-[#007AFF]" />
+            <FileText size={16} className="text-[#064C3D]" />
             <h2 className="text-sm font-bold text-gray-500 uppercase tracking-wider">Contract Info</h2>
           </div>
           {contractInfoSubmitted && contractInfoComplete && !contractLocked && !booking.contract_info_unlocked ? (
@@ -248,7 +256,7 @@ export function EventPortal() {
                 <button onClick={() => setShowFirstContractPopup(true)} className="inline-flex items-center gap-2 bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors">
                   <FileText size={15} /> Bekijk contractinfo
                 </button>
-                <button onClick={openQuestionnaireSection} className="inline-flex items-center gap-2 bg-[#007AFF] hover:bg-[#0066CC] text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors">
+                <button onClick={openQuestionnaireSection} className="inline-flex items-center gap-2 bg-[#064C3D] hover:bg-[#043B30] text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors">
                   <ClipboardList size={15} /> Naar vragenlijst
                 </button>
               </div>
@@ -264,14 +272,14 @@ export function EventPortal() {
 
         {activeSection === 'vragenlijst' && customerTabsUnlocked && (
         <section className="bg-white rounded-2xl shadow-sm p-5 space-y-3">
-          <h2 className="font-bold text-gray-900 flex items-center gap-2"><ClipboardList size={18} className="text-[#007AFF]" /> Uitgebreide vragenlijst</h2>
+          <h2 className="font-bold text-gray-900 flex items-center gap-2"><ClipboardList size={18} className="text-[#064C3D]" /> Uitgebreide vragenlijst</h2>
           <p className="text-sm text-gray-500 leading-relaxed">
             De info uit Contract Info wordt automatisch overgenomen in de vragenlijst. Deze lijst kan vanaf nu ingevuld worden en blijft daarna aanpasbaar.
             Een maand voor het feest maken we intern een opvolgtaak aan om de vragenlijst nog eens te controleren en eventueel aan te passen.
             Nadien overlopen we de vragenlijst samen, zodat alle praktische details en muziekwensen duidelijk zijn.
           </p>
           {customerTabsUnlocked ? (
-            <a href={questionnairePath} className="inline-flex items-center gap-2 bg-[#007AFF] hover:bg-[#0066CC] text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors">
+            <a href={questionnairePath} className="inline-flex items-center gap-2 bg-[#064C3D] hover:bg-[#043B30] text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors">
               <ExternalLink size={15} /> Open vragenlijst
             </a>
           ) : (
@@ -284,7 +292,7 @@ export function EventPortal() {
 
         {activeSection === 'bestanden' && customerTabsUnlocked && (
         <section id="bestanden" className="bg-white rounded-2xl shadow-sm p-5">
-          <h2 className="font-bold text-gray-900 flex items-center gap-2"><FolderOpen size={18} className="text-[#007AFF]" /> Bestanden</h2>
+          <h2 className="font-bold text-gray-900 flex items-center gap-2"><FolderOpen size={18} className="text-[#064C3D]" /> Bestanden</h2>
           <p className="text-sm text-gray-400 mt-2">Hier staan documenten zoals overeenkomst, voorschotfactuur en extra bestanden van DJ Kwinten.</p>
           <div className="space-y-2 mt-4">
             {hasContract ? (
@@ -331,7 +339,7 @@ export function EventPortal() {
 
         {activeSection === 'communicatie' && customerTabsUnlocked && (
         <section id="communicatie" className="bg-white rounded-2xl shadow-sm p-5">
-          <h2 className="font-bold text-gray-900 flex items-center gap-2"><MessageSquare size={18} className="text-[#007AFF]" /> Communicatie</h2>
+          <h2 className="font-bold text-gray-900 flex items-center gap-2"><MessageSquare size={18} className="text-[#064C3D]" /> Communicatie</h2>
           <p className="text-sm text-gray-400 mt-2">Binnenkort verschijnt hier een eenvoudige communicatie-timeline.</p>
         </section>
         )}

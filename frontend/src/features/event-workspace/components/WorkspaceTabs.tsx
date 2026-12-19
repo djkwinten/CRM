@@ -1,33 +1,26 @@
-import { FileText, FolderOpen, MessageSquare, ClipboardList, LayoutDashboard } from 'lucide-react'
+import { FileText, FolderOpen, MessageSquare, LayoutDashboard } from 'lucide-react'
 import { WorkspaceTab } from '../types'
 
-const tabs: { key: WorkspaceTab; label: string; icon: React.ReactNode }[] = [
-  { key: 'overzicht', label: 'Overzicht', icon: <LayoutDashboard size={15} /> },
-  { key: 'contract', label: 'Contract Info', icon: <FileText size={15} /> },
-  { key: 'vragenlijst', label: 'Vragenlijst', icon: <ClipboardList size={15} /> },
-  { key: 'bestanden', label: 'Bestanden', icon: <FolderOpen size={15} /> },
-  { key: 'communicatie', label: 'Communicatie', icon: <MessageSquare size={15} /> },
-]
+const tabs = [
+  { key: 'overzicht', label: 'Overzicht', mobile: 'Overzicht', Icon: LayoutDashboard },
+  { key: 'contract', label: 'Contract Info', mobile: 'Contract', Icon: FileText },
+  { key: 'bestanden', label: 'Bestanden', mobile: 'Bestanden', Icon: FolderOpen },
+  { key: 'communicatie', label: 'Communicatie', mobile: 'Berichten', Icon: MessageSquare },
+] as const
 
 export function WorkspaceTabs({ active, onChange }: { active: WorkspaceTab; onChange: (tab: WorkspaceTab) => void }) {
   return (
-    <div className="bg-white rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.08),0_4px_16px_rgba(0,0,0,0.04)] p-1.5 overflow-x-auto">
-      <div className="flex gap-1 min-w-max">
-        {tabs.map(t => (
-          <button
-            key={t.key}
-            onClick={() => onChange(t.key)}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
-              active === t.key
-                ? 'bg-[#007AFF] text-white shadow-sm'
-                : 'text-gray-500 hover:bg-gray-100 hover:text-gray-800'
-            }`}
-          >
-            {t.icon}
-            {t.label}
+    <nav aria-label="Boekingsdossier" className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xl border-t border-gray-200 pb-[env(safe-area-inset-bottom)] lg:static lg:border lg:rounded-2xl lg:p-2">
+      <div className="grid grid-cols-4 lg:grid-cols-1 lg:gap-1">
+        {tabs.map(({ key, label, mobile, Icon }) => (
+          <button key={key} onClick={() => onChange(key)} aria-current={active === key ? 'page' : undefined}
+            className={`min-w-0 flex flex-col lg:flex-row items-center justify-center lg:justify-start gap-1 lg:gap-3 px-0.5 lg:px-3 py-3 lg:py-3 lg:rounded-xl transition-colors font-semibold ${active === key ? 'text-[#064C3D] lg:bg-blue-50' : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'}`}>
+            <Icon size={20} className="shrink-0" />
+            <span className="text-[10px] sm:text-xs lg:hidden">{mobile}</span>
+            <span className="hidden lg:inline text-sm">{label}</span>
           </button>
         ))}
       </div>
-    </div>
+    </nav>
   )
 }

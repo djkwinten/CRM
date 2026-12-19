@@ -22,14 +22,14 @@ export function BottomTabBar() {
               key={tab.label}
               onClick={() => navigate(tab.path)}
               className={`flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-2xl transition-all min-w-[52px] ${
-                isActive ? 'text-[#007AFF]' : 'text-gray-400 hover:text-gray-600'
+                isActive ? 'text-[#064C3D]' : 'text-gray-400 hover:text-gray-600'
               }`}
             >
               <span className={`transition-transform ${isActive ? 'scale-110' : 'scale-100'}`}>
                 {tab.icon}
               </span>
               <span className={`text-[9px] font-medium leading-tight ${
-                isActive ? 'text-[#007AFF]' : 'text-gray-400'
+                isActive ? 'text-[#064C3D]' : 'text-gray-400'
               }`}>
                 {tab.label}
               </span>

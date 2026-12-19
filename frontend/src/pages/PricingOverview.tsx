@@ -244,7 +244,7 @@ function PricingOverviewInner() {
         </button>
         <span className="flex-1 text-sm text-gray-400">Prijsoverzicht / Financieel document</span>
         <button onClick={() => window.print()}
-          className="flex items-center gap-2 bg-[#007AFF] hover:bg-[#0066CC] text-white px-4 py-2 rounded-xl font-semibold transition-colors">
+          className="flex items-center gap-2 bg-[#064C3D] hover:bg-[#043B30] text-white px-4 py-2 rounded-xl font-semibold transition-colors">
           <Printer size={16} /> Download/Print PDF
         </button>
       </div>

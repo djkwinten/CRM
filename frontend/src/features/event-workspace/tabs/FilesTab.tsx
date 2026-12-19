@@ -91,7 +91,7 @@ export function FilesTab({ booking }: { booking: Booking }) {
     <div className="bg-white rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.08),0_4px_16px_rgba(0,0,0,0.04)] p-5 space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="font-bold text-gray-900 flex items-center gap-2"><FolderOpen size={18} className="text-[#007AFF]" /> Bestanden klantenpagina</h2>
+          <h2 className="font-bold text-gray-900 flex items-center gap-2"><FolderOpen size={18} className="text-[#064C3D]" /> Bestanden klantenpagina</h2>
           <p className="text-xs text-gray-400 mt-1">Upload hier bestanden die zichtbaar/downloadbaar zijn op de klantpagina.</p>
         </div>
         <button onClick={load} className="p-2 hover:bg-gray-100 rounded-xl text-gray-400"><RefreshCw size={15} /></button>
@@ -103,7 +103,7 @@ export function FilesTab({ booking }: { booking: Booking }) {
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={uploading}
-          className="w-full flex items-center justify-center gap-2 bg-[#007AFF] hover:bg-[#0066CC] disabled:opacity-50 text-white px-4 py-3 rounded-xl text-sm font-semibold transition-colors"
+          className="w-full flex items-center justify-center gap-2 bg-[#064C3D] hover:bg-[#043B30] disabled:opacity-50 text-white px-4 py-3 rounded-xl text-sm font-semibold transition-colors"
         >
           {uploading ? <RefreshCw size={15} className="animate-spin" /> : <Upload size={15} />}
           {uploading ? 'Uploaden...' : 'Bestand toevoegen'}
@@ -137,7 +137,7 @@ export function FilesTab({ booking }: { booking: Booking }) {
         <div className="space-y-2">
           {files.map(file => (
             <div key={file.id} className="flex items-center gap-3 p-3 rounded-xl border border-gray-200 bg-white">
-              <FileText size={18} className="text-[#007AFF]" />
+              <FileText size={18} className="text-[#064C3D]" />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold text-gray-900 truncate">{file.name}</p>
                 <p className="text-xs text-gray-400">{file.type || 'bestand'} {formatSize(file.size) && `· ${formatSize(file.size)}`}</p>

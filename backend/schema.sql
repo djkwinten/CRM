@@ -283,3 +283,23 @@ CREATE TABLE IF NOT EXISTS gmail_sync_state (
   value TEXT NOT NULL,
   updated_at TEXT DEFAULT (datetime('now'))
 );
+
+-- Extra contactgegevens los van de brede bookings-tabel.
+CREATE TABLE IF NOT EXISTS booking_contacts (
+  booking_id INTEGER PRIMARY KEY,
+  second_name TEXT NOT NULL DEFAULT '',
+  second_email TEXT NOT NULL DEFAULT '',
+  second_phone TEXT NOT NULL DEFAULT '',
+  whatsapp_group TEXT NOT NULL DEFAULT '',
+  preferred_channel TEXT NOT NULL DEFAULT 'email',
+  auto_mail TEXT NOT NULL DEFAULT 'primary'
+);
+CREATE TABLE IF NOT EXISTS party_tips_config (
+  id INTEGER PRIMARY KEY,
+  config TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS venue_private_notes (
+  venue_id INTEGER PRIMARY KEY,
+  note TEXT NOT NULL DEFAULT ''
+);

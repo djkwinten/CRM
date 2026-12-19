@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { automaticRecipients } from '../lib/bookingContacts'
 import { query, queryOne, execute } from '../lib/db'
 import { sendReminderEmail, sendAanvraagReminderEmail, sendReviewEmail, sendFeestHerinneringEmail, checkBrevoConnection, SmtpConfig } from '../lib/mailer'
 import { format } from 'date-fns'
@@ -201,7 +202,8 @@ remindersRoutes.post('/send/:id', async (c) => {
   `, [id])
 
   if (!b) return c.json({ error: 'Boeking niet gevonden' }, 404)
-  if (!b.email) return c.json({ error: 'Geen e-mailadres voor deze boeking' }, 400)
+  const recipients = await automaticRecipients(c.env, b)
+  if (!recipients) return c.json({ error: 'Geen e-mailadres voor deze boeking' }, 400)
   if (b.status_vragenlijst) return c.json({ error: 'Vragenlijst is al ingevuld' }, 400)
 
   const days = daysUntil(b.feest_datum)
@@ -209,14 +211,14 @@ remindersRoutes.post('/send/:id', async (c) => {
 
   try {
     await sendReminderEmail(cfg, {
-      to: b.email,
+      to: recipients,
       naam: b.naam_organisator || 'klant',
       formLink: getFormLink(c.env, c.req.url, b.id, b.slug),
       feestDatum: formatDate(b.feest_datum),
       daysLeft: Math.max(days, 0)
     })
     await execute(c.env, `UPDATE bookings SET reminder_sent_at = datetime('now') WHERE id = ?`, [b.id])
-    return c.json({ success: true, sent_to: b.email })
+    return c.json({ success: true, sent_to: recipients })
   } catch (e: any) {
     return c.json({ success: false, error: e.message }, 500)
   }
@@ -254,20 +256,21 @@ remindersRoutes.post('/aanvraag-send/:id', async (c) => {
 
   if (!b) return c.json({ error: 'Boeking niet gevonden' }, 404)
   if (!b.is_aanvraag) return c.json({ error: 'Dit is al een bevestigde boeking' }, 400)
-  if (!b.email) return c.json({ error: 'Geen e-mailadres voor deze aanvraag' }, 400)
+  const recipients = await automaticRecipients(c.env, b)
+  if (!recipients) return c.json({ error: 'Geen e-mailadres voor deze aanvraag' }, 400)
 
   const cfg = getSmtpConfig(c.env)
   const since = daysSince(b.created_at)
 
   try {
     await sendAanvraagReminderEmail(cfg, {
-      to: b.email,
+      to: recipients,
       naam: b.naam_organisator || 'klant',
       feestDatum: formatDate(b.feest_datum),
       daysSince: Math.max(since, 0)
     })
     await execute(c.env, `UPDATE bookings SET aanvraag_reminder_sent_at = datetime('now') WHERE id = ?`, [b.id])
-    return c.json({ success: true, sent_to: b.email })
+    return c.json({ success: true, sent_to: recipients })
   } catch (e: any) {
     return c.json({ success: false, error: e.message }, 500)
   }
@@ -287,7 +290,8 @@ remindersRoutes.post('/review-send/:id', async (c) => {
 
   if (!b) return c.json({ error: 'Boeking niet gevonden' }, 404)
   if (b.is_aanvraag) return c.json({ error: 'Dit is nog een aanvraag, geen bevestigde boeking' }, 400)
-  if (!b.email) return c.json({ error: 'Geen e-mailadres voor deze boeking' }, 400)
+  const recipients = await automaticRecipients(c.env, b)
+  if (!recipients) return c.json({ error: 'Geen e-mailadres voor deze boeking' }, 400)
 
   // Bepaal weergavenaam
   const naam = (b.naam_partner1 && b.naam_partner2)
@@ -298,13 +302,13 @@ remindersRoutes.post('/review-send/:id', async (c) => {
 
   try {
     await sendReviewEmail(cfg, {
-      to: b.email,
+      to: recipients,
       naam,
       feestDatum: formatDate(b.feest_datum),
       reviewUrl: REVIEW_URL,
     })
     await execute(c.env, `UPDATE bookings SET review_sent_at = datetime('now') WHERE id = ?`, [b.id])
-    return c.json({ success: true, sent_to: b.email })
+    return c.json({ success: true, sent_to: recipients })
   } catch (e: any) {
     return c.json({ success: false, error: e.message }, 500)
   }
@@ -351,7 +355,8 @@ remindersRoutes.post('/feest-herinnering-send/:id', async (c) => {
 
   if (!b) return c.json({ error: 'Boeking niet gevonden' }, 404)
   if (b.is_aanvraag) return c.json({ error: 'Dit is nog een aanvraag, geen bevestigde boeking' }, 400)
-  if (!b.email) return c.json({ error: 'Geen e-mailadres voor deze boeking' }, 400)
+  const recipients = await automaticRecipients(c.env, b)
+  if (!recipients) return c.json({ error: 'Geen e-mailadres voor deze boeking' }, 400)
 
   // Bepaal weergavenaam
   const naam = (b.naam_partner1 && b.naam_partner2)
@@ -365,14 +370,14 @@ remindersRoutes.post('/feest-herinnering-send/:id', async (c) => {
 
   try {
     await sendFeestHerinneringEmail(cfg, {
-      to: b.email,
+      to: recipients,
       naam,
       feestDatum: formatDate(b.feest_datum),
       type_feest: (b.type_feest as 'Trouw' | 'Algemeen') || 'Algemeen',
       formLink,
     })
     await execute(c.env, `UPDATE bookings SET feest_herinnering_sent_at = datetime('now') WHERE id = ?`, [b.id])
-    return c.json({ success: true, sent_to: b.email })
+    return c.json({ success: true, sent_to: recipients })
   } catch (e: any) {
     return c.json({ success: false, error: e.message }, 500)
   }

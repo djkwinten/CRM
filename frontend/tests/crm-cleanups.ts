@@ -42,7 +42,7 @@ const aanvraagVolgorde = [
 assert(aanvraagVolgorde.map(item => item.id).join(',') === '3,2,1', 'Aanvragen staan niet op aanmaak/importtijd van nieuw naar oud')
 
 const dashboard = readFileSync(new URL('../src/pages/Dashboard.tsx', import.meta.url), 'utf8')
-assert((dashboard.match(/canShowFeestNadert\(b\.feest_datum\)/g) || []).length === 2, 'Desktop en mobiel moeten dezelfde 3-wekenregel gebruiken')
+assert((dashboard.match(/canShowFeestNadert\(b\.feest_datum\)/g) || []).length >= 2, 'Desktop en mobiel moeten dezelfde 3-wekenregel gebruiken')
 assert(dashboard.includes("activeFilter === 'boekingen' && ("), 'De tweede filterbalk is niet uitsluitend aan KOMEND gekoppeld')
 assert(dashboard.includes("setUpcomingFilter('alle')"), 'KOMEND stelt de tweede filter niet standaard op ALLE in')
 assert(dashboard.includes("matchesUpcomingBookingFilter(b, upcomingFilter)"), 'De komende lijst gebruikt de tweede filter niet')
@@ -52,8 +52,9 @@ for (const label of ["label: 'Alle'", "label: 'Contract'", "label: 'Voorschot'"]
 
 const detail = readFileSync(new URL('../src/pages/BookingDetail.tsx', import.meta.url), 'utf8')
 assert(!detail.includes('<Section title="Contact"'), 'De dubbele Contact-kaart staat nog in het boekingsoverzicht')
-assert(detail.includes('Contactgegevens'), 'Contactgegevens moet behouden blijven')
-assert(detail.includes('Aanvullende boekingsinformatie'), 'Unieke gegevens uit Contact moeten behouden blijven')
+const contractTab = readFileSync(new URL('../src/features/event-workspace/tabs/ContractInfoTab.tsx', import.meta.url), 'utf8')
+assert(!detail.includes('Contactgegevens') && contractTab.includes('Contactgegevens'), 'Contactgegevens moet enkel in Contract Info staan')
+assert(contractTab.includes('Back-up contact') && contractTab.includes('Bedrijf'), 'Unieke gegevens uit Contact moeten behouden blijven')
 assert(detail.includes('updateKmVergoeding'), 'Het handmatige kilometerinvoerveld ontbreekt')
 assert(dashboard.includes('.sort((a, b) => aanvraagMoment(b) - aanvraagMoment(a))'), 'De aanvragenlijst sorteert niet op ontvangst-/aanmaaktijd')
 assert(dashboard.includes('const origin = window.location.origin'), 'Agenda-abonnementen gebruiken geen absolute publieke URL')

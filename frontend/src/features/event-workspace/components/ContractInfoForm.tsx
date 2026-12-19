@@ -4,6 +4,7 @@ import { BookingContractInfo } from '../types'
 import { saveContractInfo, suggestVenues } from '../../../lib/api'
 import { calculateBookingPricing } from '../../../lib/bookingPricing'
 import { WEDDING_FORMULAS, WEDDING_FORMULA_EXTRA_KEY, getWeddingFormula, parseExtraPrices, stringifyExtraPrices } from '../../../config/weddingFormulas'
+import { matchVenue } from '../../../../../shared/venueMatching'
 import { AutosaveIndicator } from './AutosaveIndicator'
 
 export function ContractInfoForm({
@@ -16,6 +17,8 @@ export function ContractInfoForm({
   onSaved,
   notifyOnComplete = false,
   enableAutosave = true,
+  preserveManualBasisPrice = false,
+  onSavingChange,
 }: {
   bookingId: number
   initial: BookingContractInfo
@@ -26,6 +29,8 @@ export function ContractInfoForm({
   onSaved?: (info: BookingContractInfo) => void
   notifyOnComplete?: boolean
   enableAutosave?: boolean
+  preserveManualBasisPrice?: boolean
+  onSavingChange?: (saving: boolean) => void
 }) {
   const withDefaultTech = (info: BookingContractInfo): BookingContractInfo => {
     const extraPrices = parseExtraPrices(info.extra_prijzen)
@@ -47,6 +52,24 @@ export function ContractInfoForm({
   const [form, setForm] = useState<BookingContractInfo>(() => withDefaultTech(initial))
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const [saveError, setSaveError] = useState('')
+  const [venueOptions, setVenueOptions] = useState<Awaited<ReturnType<typeof suggestVenues>>>([])
+  const [venueFocused, setVenueFocused] = useState(false)
+  const venueFormRef = useRef(form)
+  venueFormRef.current = form
+  useEffect(() => {
+    let cancelled = false
+    if (readOnly || !venueFocused || (form.locatie_naam || '').trim().length < 2) {
+      setVenueOptions([])
+      return
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const options = await suggestVenues(form.locatie_naam || '')
+        if (!cancelled) setVenueOptions(options)
+      } catch { if (!cancelled) setVenueOptions([]) }
+    }, 250)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [form.locatie_naam, venueFocused, readOnly])
   const didMount = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -82,10 +105,14 @@ export function ContractInfoForm({
     }
     setSaveError('')
     setStatus('saving')
+    onSavingChange?.(true)
     const extraPrices = parseExtraPrices(current.extra_prijzen)
     const isWedding = current.event_type === 'Trouw'
     const formula = isWedding ? getWeddingFormula(extraPrices[WEDDING_FORMULA_EXTRA_KEY]) : null
-    const basisprijs = formula?.price ?? Number(current.basisprijs || 0)
+    const initialFormula = parseExtraPrices(initial.extra_prijzen)[WEDDING_FORMULA_EXTRA_KEY]
+    const preservePrice = preserveManualBasisPrice && initial.event_type === current.event_type
+      && initialFormula === extraPrices[WEDDING_FORMULA_EXTRA_KEY]
+    const basisprijs = preservePrice ? Number(current.basisprijs || 0) : formula?.price ?? Number(current.basisprijs || 0)
     const pricingExtraPrices = stringifyExtraPrices(extraPrices)
     const totaalprijs = calculateBookingPricing({
       type_feest: current.event_type,
@@ -119,7 +146,7 @@ export function ContractInfoForm({
       console.error('[ContractInfoForm] Onverwachte opslagfout:', error)
       setSaveError(message)
       setStatus('error')
-    }
+    } finally { onSavingChange?.(false) }
   }
 
   useEffect(() => {
@@ -131,17 +158,29 @@ export function ContractInfoForm({
     return () => { if (timer.current) clearTimeout(timer.current) }
   }, [form, readOnly, enableAutosave, requireCompleteBeforeSave, requiredComplete, notifyOnComplete]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const input = `mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 transition-all ${readOnly ? 'opacity-70 cursor-not-allowed' : ''}`
+  const input = `mt-1 w-full bg-gray-50 border border-gray-200 text-gray-900 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-[#064C3D] focus:ring-2 focus:ring-[#064C3D]/20 transition-all ${readOnly ? 'opacity-70 cursor-not-allowed' : ''}`
   const label = 'text-xs font-medium text-gray-500 uppercase tracking-wider'
 
   const handleVenueBlur = async () => {
+    setVenueFocused(false)
     if (readOnly || form.locatie_adres?.trim() || !form.locatie_naam?.trim()) return
+    const name = form.locatie_naam
     try {
-      const venues = await suggestVenues(form.locatie_naam)
-      const exact = venues.find(v => v.naam.toLowerCase() === form.locatie_naam.toLowerCase())
-      const match = exact || venues[0]
+      const venues = await suggestVenues(name)
+      const current = venueFormRef.current
+      if (current.locatie_naam !== name || current.locatie_adres?.trim()) return
+      const match = matchVenue(current, venues)
       if (match?.adres) update('locatie_adres', match.adres)
-    } catch { /* geen automatische zaal gevonden */ }
+    } catch { /* Handmatig invullen blijft mogelijk. */ }
+  }
+
+  const chooseVenue = (venue: typeof venueOptions[number]) => {
+    setForm(p => {
+      const next = { ...p, locatie_naam: venue.naam, locatie_adres: venue.adres || p.locatie_adres }
+      onChange?.(next)
+      return next
+    })
+    setVenueFocused(false)
   }
 
   const Toggle = ({ value, onChange, children }: { value: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) => (
@@ -198,7 +237,10 @@ export function ContractInfoForm({
         <div className="grid sm:grid-cols-2 gap-3">
           <div><label className={label}>Event type *</label><input value={form.event_type || ''} onChange={e => update('event_type', e.target.value)} className={input} disabled={readOnly} /></div>
           <div><label className={label}>Datum *</label><input type="date" value={form.event_datum || ''} onChange={e => update('event_datum', e.target.value)} className={input} disabled={readOnly} /></div>
-          <div><label className={label}>Locatie naam *</label><input value={form.locatie_naam || ''} onChange={e => update('locatie_naam', e.target.value)} onBlur={handleVenueBlur} className={input} disabled={readOnly} placeholder="Typ een gekende zaalnaam" /></div>
+          <div><label className={label}>Locatie naam *</label><input value={form.locatie_naam || ''} onChange={e => update('locatie_naam', e.target.value)} onFocus={() => setVenueFocused(true)} onBlur={handleVenueBlur} className={input} disabled={readOnly} placeholder="Typ een gekende zaalnaam" />
+            {venueFocused && venueOptions.length > 0 && <div className="mt-1 rounded-xl border border-teal-100 bg-white shadow-sm">
+              {venueOptions.map(v => <button key={v.id} type="button" onMouseDown={e => e.preventDefault()} onClick={() => chooseVenue(v)} className="w-full text-left px-3 py-2 hover:bg-teal-50 border-b last:border-b-0 border-gray-100"><span className="block text-sm font-medium">{v.naam}</span><span className="block text-xs text-gray-500">{v.adres}</span></button>)}
+            </div>}</div>
           <div><label className={label}>Locatie adres *</label><input value={form.locatie_adres || ''} onChange={e => update('locatie_adres', e.target.value)} className={input} disabled={readOnly} placeholder="Wordt automatisch ingevuld bij gekende zaal" /></div>
           <div><label className={label}>Aantal gasten</label><input type="number" min="0" value={form.aantal_gasten ?? ''} onChange={e => update('aantal_gasten', e.target.value === '' ? null : Number(e.target.value))} className={input} disabled={readOnly} placeholder="Bijv. 150" /></div>
           <div><label className={label}>Gewenste start dansfeest</label><input type="time" value={form.uur_dansfeest || ''} onChange={e => update('uur_dansfeest', e.target.value)} className={input} disabled={readOnly} /></div>
@@ -266,7 +308,7 @@ export function ContractInfoForm({
             onClick={() => save()}
             disabled={status === 'saving' || (requireCompleteBeforeSave && !requiredComplete)}
             title={requireCompleteBeforeSave && !requiredComplete ? 'Vul eerst alle verplichte velden in' : ''}
-            className="flex items-center gap-2 bg-[#007AFF] hover:bg-[#0066CC] disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors">
+            className="flex items-center gap-2 bg-[#064C3D] hover:bg-[#043B30] disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors">
             <Save size={14} /> {saveLabel}
           </button>
         </div>

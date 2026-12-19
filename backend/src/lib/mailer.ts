@@ -29,7 +29,7 @@ export async function sendViaBrevo(
 
   const payload = {
     sender: { name: 'DJ Kwinten', email: from },
-    to: [{ email: to }],
+    to: [...new Set(to.split(',').map(email => email.trim()).filter(Boolean))].map(email => ({ email })),
     subject,
     htmlContent: html,
     textContent: text,
